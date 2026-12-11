@@ -2,6 +2,7 @@
   import { onDestroy } from 'svelte';
   import type Hls from 'hls.js';
   import { isAllowedMediaUrl } from '$lib/markup';
+  import { safeHttpUrl } from '$lib/safe-url';
   import { isDirectPlayableMediaUrl, isHlsMediaUrl, isVideoMediaUrl } from '$lib/live-stream';
 
   interface Props {
@@ -55,7 +56,7 @@
         media.canPlayType('application/vnd.apple.mpegurl') ||
         media.canPlayType('application/x-mpegURL');
       if (canNative) {
-        media.src = url;
+        media.src = safeHttpUrl(url) ?? '';
         try {
           await media.play();
         } catch {
@@ -76,7 +77,7 @@
         enableWorker: true,
         lowLatencyMode: true
       });
-      hls.loadSource(url);
+      hls.loadSource(safeHttpUrl(url) ?? '');
       hls.attachMedia(media);
       hls.on(HlsCtor.Events.MANIFEST_PARSED, () => {
         void media.play().catch(() => {});
@@ -89,7 +90,7 @@
       return;
     }
     if (directPlay) {
-      media.src = url;
+      media.src = safeHttpUrl(url) ?? '';
       try {
         await media.play();
       } catch {

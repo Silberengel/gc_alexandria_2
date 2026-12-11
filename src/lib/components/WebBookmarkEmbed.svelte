@@ -5,6 +5,7 @@
   import { parseYouTubeUrl } from '$lib/youtube';
   import { shouldOgPreview } from '$lib/og-preview';
   import { urlEmbedsNostrEvent } from '$lib/nostr-entity';
+  import { safeHttpUrl } from '$lib/safe-url';
 
   interface Props {
     url: string;
@@ -12,7 +13,7 @@
 
   let { url }: Props = $props();
 
-  const href = $derived(url.trim());
+  const href = $derived(safeHttpUrl(url) ?? '');
   const youtube = $derived(parseYouTubeUrl(href));
   /** njump / HTTP-wrapped note|nevent|naddr — chevron EventCard, not OG. */
   const useEventLink = $derived(!youtube && urlEmbedsNostrEvent(href));

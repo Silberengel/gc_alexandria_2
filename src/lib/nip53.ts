@@ -10,6 +10,7 @@ import {
   type FieldDef
 } from '@silberengel/kind-compose-catalog';
 import { formatAbsoluteTime } from './relative-time';
+import { safeHttpUrl } from './safe-url';
 
 /** Catalog suite id for this NIP. */
 export const NIP53_SUITE = 'nip53' as const;
@@ -164,9 +165,7 @@ export function allFieldValues(event: Event, fieldId: string): string[] {
 }
 
 function httpUrl(raw: string | null | undefined): string | null {
-  const value = (raw ?? '').trim();
-  if (!/^https?:\/\//i.test(value)) return null;
-  return value;
+  return safeHttpUrl(raw);
 }
 
 function topicTags(event: Event): string[] {

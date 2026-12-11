@@ -1,13 +1,15 @@
 import type { Event } from 'nostr-tools';
 import { KIND } from './constants';
 import { parseAddress } from './library-scope';
+import { safeHttpUrl } from './safe-url';
 
 /** Turn a NIP-B0 `d` / host-path into an absolute http(s) href. */
 export function webBookmarkHrefFromD(d: string): string | null {
   const v = d.trim();
   if (!v) return null;
-  if (/^https?:\/\//i.test(v)) return v;
-  if (looksLikeHostPath(v)) return `https://${v.replace(/^\/+/, '')}`;
+  const direct = safeHttpUrl(v);
+  if (direct) return direct;
+  if (looksLikeHostPath(v)) return safeHttpUrl(`https://${v.replace(/^\/+/, '')}`);
   return null;
 }
 
@@ -29,7 +31,8 @@ export function webBookmarkUrl(event: Event): string | null {
   if (event.kind !== KIND.WEB_BOOKMARK) return null;
 
   const r = event.tags.find((tag) => tag[0] === 'r' && tag[1]?.trim())?.[1]?.trim();
-  if (r && /^https?:\/\//i.test(r)) return r;
+  const fromRaw = safeHttpUrl(r);
+  if (fromRaw) return fromRaw;
   if (r) {
     const fromR = webBookmarkHrefFromD(r);
     if (fromR) return fromR;

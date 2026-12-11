@@ -38,6 +38,29 @@ describe('webBookmarkUrl', () => {
     ).toBe('https://youtu.be/mRQpZA8Bv-E');
   });
 
+  it('does not turn a javascript: token into a bookmark href', () => {
+    const token = 'javascript:void(0)//https://player.twitch.tv/abc';
+    expect(
+      webBookmarkUrl(
+        ev({
+          kind: KIND.WEB_BOOKMARK,
+          tags: [
+            ['d', 'player.twitch.tv/abc'],
+            ['r', token]
+          ]
+        })
+      )
+    ).toBe('https://player.twitch.tv/abc');
+    expect(
+      webBookmarkUrl(
+        ev({
+          kind: KIND.WEB_BOOKMARK,
+          tags: [['d', token]]
+        })
+      )
+    ).toBeNull();
+  });
+
   it('ignores non-bookmark kinds', () => {
     expect(
       webBookmarkUrl(

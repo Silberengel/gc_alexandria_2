@@ -30,7 +30,8 @@ function tidyUrl(raw: string): string {
 
 /**
  * Parse a YouTube / YouTube Music / youtu.be watch URL into a video id.
- * Returns null for non-YouTube or unparseable links.
+ * Returns null unless the whole string is an http(s) URL on a YouTube host.
+ * A `javascript:` token that merely contains a watch URL is not a video.
  */
 export function parseYouTubeUrl(raw: string): YouTubeRef | null {
   let url: URL;
@@ -40,6 +41,7 @@ export function parseYouTubeUrl(raw: string): YouTubeRef | null {
     return null;
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
+  if (url.username || url.password) return null;
   const host = hostOf(url);
   if (!isYouTubeHost(host)) return null;
 

@@ -102,10 +102,18 @@ describe('wikilinks', () => {
 describe('sanitize', () => {
   it('rejects javascript: hrefs', () => {
     expect(isAllowedHref('javascript:alert(1)')).toBe(false);
+    expect(isAllowedHref('java\tscript:alert(1)')).toBe(false);
+    expect(isAllowedHref('javascript:void(0)//https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe(
+      false
+    );
+    expect(isAllowedHref('//player.example/abc')).toBe(false);
     expect(isAllowedHref('https://example.com')).toBe(true);
     expect(isAllowedHref('#/wiki/d/foo')).toBe(true);
     expect(isAllowedHref('#/search?d=foo')).toBe(true);
     expect(sanitizeHtml('<script>alert(1)</script>hi')).not.toContain('script');
+    expect(sanitizeHtml('<iframe src="javascript:void(0)//https://player.twitch.tv/abc"></iframe>')).not.toContain(
+      'iframe'
+    );
   });
 });
 

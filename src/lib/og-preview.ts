@@ -1,5 +1,6 @@
 import { OG_PREVIEW_URL } from './constants';
 import { isAllowedHref } from './markup';
+import { safeHttpUrl } from './safe-url';
 import { isImageUrl } from './media';
 import { urlEmbedsNostrEvent } from './nostr-entity';
 import { parseYouTubeUrl } from './youtube';
@@ -72,7 +73,7 @@ export function parseOgPreviewHtml(html: string, fallbackUrl: string): OgPreview
     card.querySelector('.og-preview-title a, .og-preview-image a')?.getAttribute('href')?.trim() ||
     fallbackUrl;
   if (!title && !description && !image) return null;
-  return { url: href || fallbackUrl, title, description, image };
+  return sanitizeOgPreview({ url: href || fallbackUrl, title, description, image }, fallbackUrl);
 }
 
 /** Regex fallback for non-DOM environments (unit tests). */
@@ -90,7 +91,15 @@ export function parseOgPreviewHtmlRegex(html: string, fallbackUrl: string): OgPr
     image: image || undefined
   };
   if (!decoded.title && !decoded.description && !decoded.image) return null;
-  return decoded;
+  return sanitizeOgPreview(decoded, fallbackUrl);
+}
+
+/** Drop hrefs and images that are not http(s). A preview card must not become a script URL. */
+function sanitizeOgPreview(card: OgPreview, fallbackUrl: string): OgPreview | null {
+  const url = safeHttpUrl(card.url) ?? safeHttpUrl(fallbackUrl);
+  if (!url) return null;
+  const image = card.image ? safeHttpUrl(card.image) ?? undefined : undefined;
+  return { ...card, url, image };
 }
 
 function textOrUndef(s: string | null | undefined): string | undefined {

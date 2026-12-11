@@ -71,7 +71,7 @@ describe('parseOgPreviewHtml', () => {
   </div>
 </div>`;
     expect(parseOgPreviewHtmlRegex(html, 'https://example.com')).toEqual({
-      url: 'https://example.com',
+      url: 'https://example.com/',
       title: 'Example Domain',
       description: undefined,
       image: undefined

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fetchOgPreview, ogHostname, tidyLinkUrl, type OgPreview } from '$lib/og-preview';
+  import { safeHttpUrl } from '$lib/safe-url';
 
   interface Props {
     url: string;
@@ -7,7 +8,9 @@
 
   let { url }: Props = $props();
 
-  const href = $derived(tidyLinkUrl(url));
+  const href = $derived(safeHttpUrl(tidyLinkUrl(url)) ?? '');
+  const cardHref = $derived(preview ? safeHttpUrl(preview.url) ?? href : href);
+  const imageSrc = $derived(preview?.image ? safeHttpUrl(preview.image) : null);
   let preview = $state<OgPreview | null | undefined>(undefined);
   let generation = 0;
 
@@ -35,10 +38,10 @@
     <div class="og-card-desc muted">Loading preview…</div>
   </div>
 {:else if preview}
-  <a class="og-card" href={preview.url || href} rel="noopener noreferrer" target="_blank">
-    {#if preview.image}
+  <a class="og-card" href={cardHref} rel="noopener noreferrer" target="_blank">
+    {#if imageSrc}
       <div class="og-card-image">
-        <img src={preview.image} alt="" loading="lazy" decoding="async" />
+        <img src={imageSrc} alt="" loading="lazy" decoding="async" />
       </div>
     {/if}
     <div class="og-card-body">

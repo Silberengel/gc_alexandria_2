@@ -5,6 +5,7 @@ import { getKind } from '@silberengel/kind-compose-catalog';
 import { KIND } from './constants';
 import { normalizeDTag } from './dtag';
 import { cropRenderedUrlsInHtml } from './crop-url';
+import { safeHttpUrl } from './safe-url';
 import { preprocessDjotDollarMath } from './katex-math';
 import {
   promoteAvAutolinks,
@@ -356,23 +357,19 @@ const ALLOWED_URI = /^(?:(?:https?|mailto):|\/|#)/i;
 
 export function isAllowedHref(href: string): boolean {
   const trimmed = href.trim();
-  if (!trimmed || trimmed.toLowerCase().startsWith('javascript:')) return false;
-  if (trimmed.startsWith('#') || trimmed.startsWith('/')) return true;
+  if (!trimmed) return false;
+  // In-app routes only. `//host` is protocol-relative and is not a path.
+  if (trimmed.startsWith('#') || (trimmed.startsWith('/') && !trimmed.startsWith('//'))) return true;
+  if (safeHttpUrl(trimmed)) return true;
   try {
-    const url = new URL(trimmed);
-    return url.protocol === 'http:' || url.protocol === 'https:' || url.protocol === 'mailto:';
+    return new URL(trimmed).protocol === 'mailto:';
   } catch {
     return false;
   }
 }
 
 export function isAllowedMediaUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url.trim());
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
-  } catch {
-    return false;
-  }
+  return safeHttpUrl(url) != null;
 }
 
 function hookPurify(purify: typeof DOMPurify): void {
@@ -391,7 +388,11 @@ let hooked = false;
 
 export function sanitizeHtml(html: string): string {
   if (typeof window === 'undefined') {
-    return html.replace(/<script[\s\S]*?<\/script>/gi, '').replace(/\son[a-z]+=/gi, ' ');
+    return html
+      .replace(/<script[\s\S]*?<\/script>/gi, '')
+      .replace(/<\/?(?:iframe|object|embed|form)\b[^>]*>/gi, '')
+      .replace(/\son[a-z]+=/gi, ' ')
+      .replace(/\s(?:href|src)\s*=\s*(['"])\s*javascript:[^'"]*\1/gi, '');
   }
   if (!hooked) {
     hookPurify(DOMPurify);

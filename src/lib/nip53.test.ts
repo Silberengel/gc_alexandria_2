@@ -145,6 +145,24 @@ describe('parseLiveStream', () => {
     expect(info.streamingUrl).toBe(hls);
     expect(info.imageUrl).toBe('https://streamstr.net/thumb.webp');
   });
+
+  it('ignores a streaming tag whose scheme is not http(s)', () => {
+    const info = parseLiveStream(
+      ev({
+        kind: NIP53_KIND.LIVE_EVENT,
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [
+          ['d', 'x'],
+          ['status', 'live'],
+          ['title', 'Nope'],
+          ['streaming', 'javascript:void(0)//https://player.twitch.tv/abc'],
+          ['image', 'javascript:void(0)//https://cdn.example/a.png']
+        ]
+      })
+    );
+    expect(info.streamingUrl).toBeNull();
+    expect(info.imageUrl).toBeNull();
+  });
 });
 
 describe('meeting space / room / presence', () => {

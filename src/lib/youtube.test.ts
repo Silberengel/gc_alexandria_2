@@ -53,4 +53,10 @@ describe('parseYouTubeUrl', () => {
     expect(parseYouTubeUrl('https://vimeo.com/123')).toBeNull();
     expect(parseYouTubeUrl('https://youtube.com/watch?v=short')).toBeNull();
   });
+
+  it('does not treat a javascript: token that mentions a watch URL as a video', () => {
+    const token = 'javascript:void(0)//https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+    expect(parseYouTubeUrl(token)).toBeNull();
+    expect(parseYouTubeUrl('java\tscript:void(0)//https://youtu.be/dQw4w9WgXcQ')).toBeNull();
+  });
 });
