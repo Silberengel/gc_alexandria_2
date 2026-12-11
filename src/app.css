@@ -818,9 +818,15 @@ body:has(main.reading-page) .top-bar {
  * does not inflate scrollWidth from cover shadows / 3D transforms (endless scroll).
  */
 .landing-shelf .shelf-scroller {
+  --shelf-hover-room: 11rem;
   position: relative;
   z-index: 0;
   margin: 0 0 0.55rem;
+  /* Cancels the track's hover-room padding so the row stays put.
+     The padding overlaps the shelf above; ignore hits here so that
+     shelf's arrows and books stay clickable. */
+  margin-top: calc(var(--shelf-hover-room) * -1);
+  pointer-events: none;
 }
 .landing-shelf .shelf-scroller:has(.cover:focus-visible) {
   z-index: 4;
@@ -831,12 +837,19 @@ body:has(main.reading-page) .top-bar {
   }
 }
 .landing-shelf .shelf-scroller > .shelf-track {
+  position: relative;
+  z-index: 0;
+  /* Covers use z-index and a 2× hover scale. Keep that inside the track so it
+     cannot paint over the scroll arrows. */
+  isolation: isolate;
   margin-bottom: 0;
 }
 .landing-shelf .shelf-arrow {
   position: absolute;
-  top: 42%;
-  z-index: 3;
+  /* 42% of the book row, below the hover-room padding. */
+  top: calc(var(--shelf-hover-room) + (100% - var(--shelf-hover-room)) * 0.42);
+  z-index: 2;
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -891,23 +904,29 @@ body:has(main.reading-page) .top-bar {
 }
 .landing-shelf .shelf-track {
   margin: 0 0 0.55rem;
+  /* Keep this a horizontal scrollport. overflow: visible drops the scroll
+     container and snaps scrollLeft to 0, so a book at the other end jumps
+     up under the pointer. The padding is where the 2× zoom paints. */
   overflow-x: auto;
   overflow-y: hidden;
+  padding-top: var(--shelf-hover-room);
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   -ms-overflow-style: none;
   touch-action: pan-x;
+  pointer-events: none;
+}
+.landing-shelf .shelf-track .shelf-bar {
+  pointer-events: auto;
 }
 /*
- * Hover zoom paints at 2× outside the cell. Drop clip only while a cover is
- * hovered/focused so Firefox does not keep an inflated scrollWidth.
+ * Hover zoom paints at 2× outside the cell. Unclip the bar only — never the
+ * track — so Firefox does not keep an inflated scrollWidth.
  */
-.landing-shelf .shelf-track:has(.cover:focus-visible),
 .landing-shelf .shelf-track:has(.cover:focus-visible) .shelf-bar {
   overflow: visible;
 }
 @media (hover: hover) {
-  .landing-shelf .shelf-track:has(.cover:hover),
   .landing-shelf .shelf-track:has(.cover:hover) .shelf-bar {
     overflow: visible;
   }
@@ -990,7 +1009,8 @@ body:has(main.reading-page) .top-bar {
 .landing-shelf .cover:hover,
 .landing-shelf .cover:focus-visible {
   z-index: 6;
-  transform: translateY(-4px);
+  /* Leave the flex item untransformed so the shelf's scroll width stays put. */
+  transform: none;
   box-shadow:
     0 2px 0 color-mix(in srgb, var(--text) 14%, transparent),
     0 4px 6px color-mix(in srgb, var(--text) 12%, transparent),
@@ -1000,7 +1020,7 @@ body:has(main.reading-page) .top-bar {
 }
 .landing-shelf .cover:focus-visible .cover-frame {
   /* Scale the artwork (not the flex cell) so scrollWidth stays stable. */
-  transform: perspective(820px) rotateX(0deg) scale(2);
+  transform: perspective(820px) rotateX(0deg) translateY(-4px) scale(2);
   box-shadow:
     0 2px 0 color-mix(in srgb, var(--text) 12%, transparent),
     0 8px 14px color-mix(in srgb, var(--text) 16%, transparent),
@@ -1009,7 +1029,7 @@ body:has(main.reading-page) .top-bar {
 }
 @media (hover: hover) {
   .landing-shelf .cover:hover .cover-frame {
-    transform: perspective(820px) rotateX(0deg) scale(2);
+    transform: perspective(820px) rotateX(0deg) translateY(-4px) scale(2);
     box-shadow:
       0 2px 0 color-mix(in srgb, var(--text) 12%, transparent),
       0 8px 14px color-mix(in srgb, var(--text) 16%, transparent),
@@ -1079,11 +1099,11 @@ body:has(main.reading-page) .top-bar {
   transform: perspective(820px) rotateX(-5deg);
 }
 .landing-shelf.landing-shelf-reading .cover:focus-visible .cover-frame {
-  transform: perspective(820px) rotateX(0deg) scale(2);
+  transform: perspective(820px) rotateX(0deg) translateY(-4px) scale(2);
 }
 @media (hover: hover) {
   .landing-shelf.landing-shelf-reading .cover:hover .cover-frame {
-    transform: perspective(820px) rotateX(0deg) scale(2);
+    transform: perspective(820px) rotateX(0deg) translateY(-4px) scale(2);
   }
 }
 .landing-shelf.landing-shelf-reading .shelf-reading-captions {
