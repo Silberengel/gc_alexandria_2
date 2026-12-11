@@ -1,26 +1,7 @@
-import { globSync } from 'glob15';
+import { glob } from 'glob15';
 
-export { globSync, Glob, hasMagic, escape, unescape } from 'glob15';
+export { glob, globSync, Glob, hasMagic, escape, unescape } from 'glob15';
 
-function glob(pattern, options, callback) {
-  if (typeof options === 'function') {
-    callback = options;
-    options = undefined;
-  }
-  const promise = Promise.resolve().then(() => globSync(pattern, options));
-  if (typeof callback === 'function') {
-    promise.then(
-      (matches) => callback(null, matches),
-      (err) => callback(err)
-    );
-    return;
-  }
-  return promise;
-}
-
-glob.sync = function sync(pattern, options) {
-  return globSync(pattern, options);
-};
-glob.globSync = globSync;
-
+// glob 15 has no default export. Asciidoctor imports the default and calls `.sync()`.
+// `glob` itself is the real async walk; `.sync` is the real `globSync`.
 export default glob;

@@ -2,7 +2,7 @@
   "name": "glob-sync-compat",
   "version": "1.0.0",
   "private": true,
-  "description": "Patched glob 15 with the glob 8 default export Asciidoctor still calls.",
+  "description": "Default-export adapter for genuine glob 15. Asciidoctor still imports the default.",
   "type": "module",
   "main": "./index.cjs",
   "exports": {

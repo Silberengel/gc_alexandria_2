@@ -46,6 +46,9 @@
     "esbuild@0.25.12": true
   },
   "overrides": {
-    "glob": "file:vendor/glob-sync-compat"
+    "glob": "15.0.3",
+    "@asciidoctor/opal-runtime": {
+      "glob": "$glob-sync-compat"
+    }
   }
 }
