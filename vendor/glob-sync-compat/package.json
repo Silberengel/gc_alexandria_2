@@ -1,0 +1,17 @@
+{
+  "name": "glob-sync-compat",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Patched glob 15 with the glob 8 default export Asciidoctor still calls.",
+  "type": "module",
+  "main": "./index.cjs",
+  "exports": {
+    ".": {
+      "import": "./index.js",
+      "require": "./index.cjs"
+    }
+  },
+  "dependencies": {
+    "glob15": "npm:glob@15.0.3"
+  }
+}
