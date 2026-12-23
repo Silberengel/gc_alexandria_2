@@ -304,4 +304,29 @@ describe('buildComposePartial', () => {
       })
     ).toEqual({ ok: true });
   });
+
+  it('validates highlights against the scrubbed context that gets built', () => {
+    const state = {
+      kind: 9802,
+      content: 'utm_source=share',
+      values: {
+        highlight_context: 'see https://example.com/page?utm_source=share'
+      }
+    };
+    const partial = buildComposePartial(state);
+    expect(partial.tags).toContainEqual(['context', 'see https://example.com/page']);
+    const gate = validateComposeForm(state);
+    expect(gate.ok).toBe(false);
+    if (!gate.ok) expect(gate.error).toMatch(/context/i);
+
+    expect(
+      validateComposeForm({
+        kind: 9802,
+        content: 'example.com/page',
+        values: {
+          highlight_context: 'see https://example.com/page?utm_source=share'
+        }
+      })
+    ).toEqual({ ok: true });
+  });
 });

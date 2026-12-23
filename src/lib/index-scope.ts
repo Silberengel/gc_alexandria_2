@@ -313,6 +313,15 @@ export function collectIndexPaintEvents(index: Event): Event[] {
   return out;
 }
 
+/**
+ * Seeded editions already have chapter text in local shards.
+ * Any other index-scoped edition has to fetch missing leaf sections from relays.
+ * Index warming only loads kind-30040 nodes, whose content is empty.
+ */
+export function scopedPaintNeedsRelaySections(hasLocalSeeds: boolean): boolean {
+  return !hasLocalSeeds;
+}
+
 /** Addresses still missing from memory for a full paint of this index. */
 export function missingPaintAddresses(index: Event): string[] {
   const missing: string[] = [];

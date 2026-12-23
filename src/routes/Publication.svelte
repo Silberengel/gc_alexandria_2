@@ -64,6 +64,7 @@
     buildIndexScopedToc,
     collectIndexPaintEvents,
     isIndexScopedEdition,
+    scopedPaintNeedsRelaySections,
     isLeafIndex,
     isPlanDayD,
     isReadingPlanEdition,
@@ -1666,8 +1667,8 @@
 
     const missing = missingPaintAddresses(leaf);
     if (!missing.length) return;
-    // Seeded bibles: never stampede relays for verses — shards fill memory.
-    // Reading plans: allow network for seed holes (e.g. days 1–90 missing locally).
+    // Seeded editions: never stampede relays for verses — shards fill memory.
+    // Unseeded editions: fetch missing leaf sections. Index warm only loads empty 30040 nodes.
     const localOnly = opts?.network !== true;
     // While a jump owns the toast, do not await IDB/relay fills — that left Opening… stuck
     // under pool pressure. Fill in the background and repaint when memory grows.
@@ -2074,7 +2075,7 @@
             });
         if (leaf) {
           await paintScopedIndex(edition, leaf, {
-            network: !(await editionHasLocalSeeds(edition)) && isReadingPlanEdition(edition)
+            network: scopedPaintNeedsRelaySections(await editionHasLocalSeeds(edition))
           });
         }
         if (focusQuote) scrollToHighlightQuote(focusQuote);
@@ -2742,7 +2743,7 @@
         });
         if (open) {
           await paintScopedIndex(event, open, {
-            network: !(await editionHasLocalSeeds(event)) && isReadingPlanEdition(event)
+            network: scopedPaintNeedsRelaySections(await editionHasLocalSeeds(event))
           });
         }
       }
@@ -3140,7 +3141,7 @@
         const leaf = resolvePaintIndex(focused, edition, toc);
         if (!leaf || gen !== jumpGen || event !== edition) return;
         await paintScopedIndex(edition, leaf, {
-          network: !(await editionHasLocalSeeds(edition)) && isReadingPlanEdition(edition)
+          network: scopedPaintNeedsRelaySections(await editionHasLocalSeeds(edition))
         });
         if (gen !== jumpGen || event !== edition) return;
         const prog = scopedProgressForIndex(edition, toc, leaf);

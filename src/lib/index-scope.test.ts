@@ -10,7 +10,8 @@ import {
   isReadingPlanEdition,
   listLeafIndexes,
   pickScopedOpenIndex,
-  resolvePaintIndex
+  resolvePaintIndex,
+  scopedPaintNeedsRelaySections
 } from './index-scope';
 
 const PK = '3e1ad0f3a5d3c12245db7788546c43ade3d97c6e046c594f6017cd6cd4164690';
@@ -55,6 +56,11 @@ describe('isIndexScopedEdition', () => {
     }
     expect(isIndexScopedEdition(ev({ tags: dayTags }))).toBe(true);
     expect(isReadingPlanEdition(ev({ tags: dayTags }))).toBe(true);
+  });
+
+  it('fetches missing leaf sections from relays unless the edition is seeded', () => {
+    expect(scopedPaintNeedsRelaySections(false)).toBe(true);
+    expect(scopedPaintNeedsRelaySections(true)).toBe(false);
   });
 });
 

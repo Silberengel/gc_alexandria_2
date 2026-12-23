@@ -137,17 +137,25 @@ function isPollComposeKind(kind: number): boolean {
   return kind === KIND.POLL || getKind(kind)?.handler === 'poll';
 }
 
+/** Same field map the builder emits from: scrubbed URLs, video title, pointer ids. */
+function preparedComposeValues(state: ComposeFormState): {
+  values: Record<string, string>;
+  pointerTagExtras: string[][];
+} {
+  const values = scrubComposeValues(state.values);
+  if (isVideoComposeKind(state.kind) && !(values.title ?? '').trim()) {
+    values.title = resolvedVideoTitle('', state.content ?? '');
+  }
+  return normalizePointerFieldValues(state.kind, values);
+}
+
 export function buildComposePartial(state: ComposeFormState): {
   kind: number;
   content: string;
   tags: string[][];
 } {
   const { kind } = state;
-  const scrubbedValues = scrubComposeValues(state.values);
-  if (isVideoComposeKind(kind) && !(scrubbedValues.title ?? '').trim()) {
-    scrubbedValues.title = resolvedVideoTitle('', state.content ?? '');
-  }
-  const { values, pointerTagExtras } = normalizePointerFieldValues(kind, scrubbedValues);
+  const { values, pointerTagExtras } = preparedComposeValues(state);
   const freeformTags = normalizeFreeformTagRows(state.freeformTags);
   let content: string;
   let tags: string[][];
@@ -287,9 +295,12 @@ export function validateComposeForm(
   state: ComposeFormState,
 ): { ok: true } | { ok: false; error: string } {
   const partial = buildComposePartial(state);
-  const values = { ...state.values };
-  if (isVideoComposeKind(state.kind) && !(values.title ?? '').trim()) {
-    values.title = resolvedVideoTitle('', state.content ?? '');
+  const { values } = preparedComposeValues(state);
+  // highlight_passage reads `context`; the catalog field is `highlight_context`.
+  if (state.kind === KIND.HIGHLIGHT) {
+    const passage =
+      partial.tags.find((tag) => tag[0] === 'context')?.[1] ?? values.highlight_context ?? '';
+    if (passage.trim()) values.context = passage;
   }
   const result = validateCompose(state.kind, {
     content: partial.content,
