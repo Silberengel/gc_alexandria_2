@@ -557,7 +557,11 @@
   );
   $effect(() => {
     const urlQ = feedQuery.get('q') ?? '';
-    if (urlQ !== feedTextFilter) feedTextFilter = urlQ;
+    // Read the draft without tracking it. Otherwise each keystroke re-runs this
+    // effect against the still-old URL and clears the input before `q` is written.
+    untrack(() => {
+      if (urlQ !== feedTextFilter) feedTextFilter = urlQ;
+    });
   });
   $effect(() => {
     const text = feedTextFilter;
