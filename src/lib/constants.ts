@@ -81,8 +81,6 @@ export const SOCIAL_RELAYS = viteList(env.VITE_SOCIAL_RELAYS, [
 /** Kind 1 / thread search (NIP-10 parents, replies). Comma-separated `VITE_SOCIAL_SEARCH_RELAYS`. */
 export const SOCIAL_SEARCH_RELAYS = viteList(env.VITE_SOCIAL_SEARCH_RELAYS, [
   'wss://primus.nostr1.com',
-  'wss://nostr.mom',
-  'wss://nostrelites.org',
   'wss://pipe.imwald.eu',
   'wss://wheat.oslim.dev'
 ]);
