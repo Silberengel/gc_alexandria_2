@@ -6,6 +6,7 @@ import {
   blossomServersFromTags,
   imetaTagFromUpload,
   mergeBlossomServers,
+  resolveUploadMime,
   uploadToBlossomServers,
   type SignedNostrEvent
 } from './blossom';
@@ -128,16 +129,17 @@ export async function uploadComposeMedia(opts: {
   }) => Promise<SignedNostrEvent | null>;
 }): Promise<BlossomUploadResult> {
   const bytes = new Uint8Array(await opts.file.arrayBuffer());
+  const mime = resolveUploadMime(opts.file.name, opts.file.type, bytes) ?? '';
   const servers = await resolveBlossomServers(opts.pubkey);
   const result = await uploadToBlossomServers({
     servers,
     bytes,
-    mimeType: opts.file.type || undefined,
+    mimeType: mime || undefined,
     signAuth: opts.signAuth ?? (async (partial) => signUnsigned(partial))
   });
   let width: number | undefined;
   let height: number | undefined;
-  if (opts.file.type.startsWith('image/')) {
+  if (mime.startsWith('image/')) {
     try {
       const bmp = await createImageBitmap(opts.file);
       width = bmp.width;
@@ -149,14 +151,14 @@ export async function uploadComposeMedia(opts: {
   }
   const imeta = imetaTagFromUpload({
     url: result.url,
-    mime: opts.file.type || undefined,
+    mime: mime || undefined,
     sha256: result.sha256,
     width,
     height
   });
   return {
     url: result.url,
-    mime: opts.file.type || '',
+    mime,
     name: opts.file.name,
     sha256: result.sha256,
     server: result.server,

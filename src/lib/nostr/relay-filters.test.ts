@@ -18,6 +18,16 @@ describe('Tor and I2P relays', () => {
     expect(isTorOrI2pRelay('wss://nostr.land/')).toBe(false);
   });
 
+  it('rewrites the retired Wheat host and drops app-blocked relays', () => {
+    expect(normalizeWebSocketRelay('wss://wheat.happytavern.co')).toBe('wss://wheat.oslim.dev');
+    expect(normalizeWebSocketRelay('wss://nostr21.com')).toBeNull();
+    expect(normalizeWebSocketRelay('wss://relay.nsec.app/')).toBeNull();
+    expect(webSocketRelays(['wss://nostr.land', 'wss://nostr21.com', 'wss://wheat.happytavern.co/'])).toEqual([
+      'wss://nostr.land',
+      'wss://wheat.oslim.dev'
+    ]);
+  });
+
   it('drops them from normalized and stack lists', () => {
     expect(normalizeWebSocketRelay('ws://cwx3zhyyu3x64b7u5xj63toy56eyo35ohzsaxjs5ko2ackpapqi3qhyd.onion:7778/')).toBeNull();
     expect(normalizeWebSocketRelay('wss://foo.b32.i2p/')).toBeNull();

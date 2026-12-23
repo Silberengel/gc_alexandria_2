@@ -9,6 +9,8 @@ import {
   mergeBlossomServers,
   normalizeBlossomServer,
   parseBlossomUri,
+  resolveUploadMime,
+  sniffMime,
 } from './blossom';
 import { omitMediaUrls, uniqueMedia } from './media';
 import type { Event } from 'nostr-tools';
@@ -114,5 +116,14 @@ describe('BUD-10 blossom URI', () => {
     expect(omitMediaUrls(event.content, media)).toBe(
       'This is a test of BUD-10. Can you see this image?'
     );
+  });
+});
+
+describe('resolveUploadMime', () => {
+  it('sniffs a JPEG when the picker reports a generic type', () => {
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+    expect(sniffMime(bytes)).toBe('image/jpeg');
+    expect(resolveUploadMime('photo', 'application/octet-stream', bytes)).toBe('image/jpeg');
+    expect(resolveUploadMime('clip.mp4', '', bytes)).toBe('video/mp4');
   });
 });

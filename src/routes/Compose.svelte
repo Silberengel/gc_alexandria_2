@@ -54,6 +54,7 @@
     type PublicationManuscriptMeta
   } from '$lib/publication-manuscripts';
   import { libraryDocumentPath } from '$lib/metadata';
+  import { mediaLivesOnlyInImeta } from '$lib/compose-media-kind';
   import ComposePublicationIdentifiersEditor from '$lib/components/ComposePublicationIdentifiersEditor.svelte';
   import ComposeSpecKindsEditor from '$lib/components/ComposeSpecKindsEditor.svelte';
   import ComposePaytoEditor from '$lib/components/ComposePaytoEditor.svelte';
@@ -174,7 +175,8 @@
   import {
     blossomServersFromTags,
     uploadToBlossomServers,
-    imetaTagFromUpload
+    imetaTagFromUpload,
+    resolveUploadMime
   } from '$lib/blossom';
   import {
     invalidateBlossomServerCache,
@@ -2021,16 +2023,17 @@
     formError = '';
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
+      const mime = resolveUploadMime(file.name, file.type, bytes) ?? '';
       const servers = await blossomServerList();
       const result = await uploadToBlossomServers({
         servers,
         bytes,
-        mimeType: file.type || undefined,
+        mimeType: mime || undefined,
         signAuth: async (partial) => signUnsigned(partial)
       });
       let width: number | undefined;
       let height: number | undefined;
-      if (file.type.startsWith('image/')) {
+      if (mime.startsWith('image/')) {
         try {
           const bmp = await createImageBitmap(file);
           width = bmp.width;
@@ -2042,14 +2045,14 @@
       }
       const tag = imetaTagFromUpload({
         url: result.url,
-        mime: file.type || undefined,
+        mime: mime || undefined,
         sha256: result.sha256,
         width,
         height
       });
       imetaTags = [...imetaTags, tag];
       const url = result.url;
-      return { url, mime: file.type || '', name: file.name };
+      return { url, mime, name: file.name };
     } catch (err) {
       formError = err instanceof Error ? err.message : 'Upload failed.';
       const signFail = consumeSignFailure();
@@ -2066,7 +2069,7 @@
     if (!file) return;
     try {
       const uploaded = await uploadBlossomFile(file);
-      if (showBody && !content.includes(uploaded.url)) {
+      if (showBody && !mediaLivesOnlyInImeta(kind) && !content.includes(uploaded.url)) {
         content = content ? `${content.trimEnd()}\n\n${uploaded.url}` : uploaded.url;
       }
     } catch {
@@ -2109,7 +2112,7 @@
         for (const file of files) {
           try {
             const uploaded = await uploadBlossomFile(file);
-            if (showBody && !content.includes(uploaded.url)) {
+            if (showBody && !mediaLivesOnlyInImeta(kind) && !content.includes(uploaded.url)) {
               content = content ? `${content.trimEnd()}\n\n${uploaded.url}` : uploaded.url;
             }
           } catch {
@@ -2123,7 +2126,7 @@
         try {
           const file = await fetchRemoteMediaFile(text);
           const uploaded = await uploadBlossomFile(file);
-          if (showBody && !content.includes(uploaded.url)) {
+          if (showBody && !mediaLivesOnlyInImeta(kind) && !content.includes(uploaded.url)) {
             content = content ? `${content.trimEnd()}\n\n${uploaded.url}` : uploaded.url;
           }
         } catch (err) {
@@ -2160,7 +2163,7 @@
     for (const file of files) {
       try {
         const uploaded = await uploadBlossomFile(file);
-        if (showBody && !content.includes(uploaded.url)) {
+        if (showBody && !mediaLivesOnlyInImeta(kind) && !content.includes(uploaded.url)) {
           content = content ? `${content.trimEnd()}\n\n${uploaded.url}` : uploaded.url;
         }
       } catch {
@@ -2516,6 +2519,16 @@
         kind0Tags = emptyKind0TagRows();
       }
       bumpPreview();
+      if (!isMetadataComposeKind(kind)) {
+        warmNavEvent(signed);
+        const documentKind =
+          kind === KIND.PUBLICATION ||
+          kind === KIND.SECTION ||
+          kind === KIND.WIKI ||
+          kind === KIND.SPEC ||
+          kind === KIND.LONG_FORM;
+        void push(documentKind ? libraryDocumentPath(signed) : feedThreadPath(signed));
+      }
     } finally {
       posting = false;
     }
@@ -3491,6 +3504,7 @@
               bind:content
               bind:imetaTags
               bind:emojiTags
+              insertMediaUrls={!mediaLivesOnlyInImeta(kind)}
             />
           {/if}
         </div>

@@ -381,7 +381,7 @@ export async function loadAuthorFeed(
 export function notificationRelays(): string[] {
   const { personal, shipped } = feedRelayGroups();
   // socialSearchStack() is already empty when GitCitadel reads are off; also skip
-  // when Outboxes is off so public hunt hosts (nos.lol, primus, …) stay off.
+  // when Outboxes is off so public hunt hosts (primus, pipe, …) stay off.
   const hunt = foreignRelaysAllowed() ? socialSearchStack() : [];
   return uniqueRelayUrls([...personal, ...shipped, ...socialStack(), ...hunt]);
 }

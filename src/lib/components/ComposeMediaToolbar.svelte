@@ -20,6 +20,8 @@
     /** When false, hide emoji / GIF (e.g. kind 0 picture-only). */
     showEmoji?: boolean;
     showGif?: boolean;
+    /** When false, uploads and GIF picks stay in imeta and are not written into the caption. */
+    insertMediaUrls?: boolean;
     accept?: string;
     uploading?: boolean;
     onInsertText?: (text: string) => void;
@@ -39,6 +41,7 @@
     showUpload = true,
     showEmoji = true,
     showGif = true,
+    insertMediaUrls = true,
     accept = 'image/*,video/*,audio/*',
     uploading = $bindable(false),
     onInsertText,
@@ -111,7 +114,7 @@
   }
 
   function onGifPick(item: GifPickerItem): void {
-    insertText(item.url);
+    if (insertMediaUrls) insertText(item.url);
     addImeta(imetaFromGifItem(item));
   }
 
@@ -128,7 +131,7 @@
     uploading = true;
     try {
       const uploaded = await uploadComposeMedia({ file, pubkey: $session.pubkey });
-      insertText(uploaded.url);
+      if (insertMediaUrls) insertText(uploaded.url);
       addImeta(uploaded.imeta);
       try {
         const host = new URL(uploaded.server).host;

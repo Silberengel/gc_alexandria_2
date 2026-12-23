@@ -1,6 +1,7 @@
 import type { Filter } from 'nostr-tools';
 import {
   AGGR_RELAY,
+  APP_BLOCKED_RELAYS,
   BRAINSTORM_SEARCH_RELAY_URL,
   GRAPEVINE_SCORES_RELAY_URL,
   GRAPEVINE_SCORES_STAGING_RELAY_URL,
@@ -58,6 +59,23 @@ export function isReadOnlyRelay(url: string): boolean {
   const host = relayHostname(url);
   return !!host && READ_ONLY_HOSTS.has(host);
 }
+const APP_BLOCKED_HOSTS = new Set(
+  APP_BLOCKED_RELAYS.map((url) => relayHostname(url)).filter((host): host is string => !!host)
+);
+
+/** True for relays this app never dials, including leftover NIP-65 entries. */
+export function isAppBlockedRelay(url: string): boolean {
+  const trimmed = url.trim();
+  const candidate = /^wss?:\/\//i.test(trimmed) ? trimmed : `wss://${trimmed}`;
+  const host = relayHostname(candidate);
+  return !!host && APP_BLOCKED_HOSTS.has(host);
+}
+
+/** Happy Tavern relay moved from wheat.happytavern.co to wheat.oslim.dev. */
+function migrateLegacyRelayHost(host: string): string {
+  return host === 'wheat.happytavern.co' ? 'wheat.oslim.dev' : host;
+}
+
 /** Normalize a WebSocket relay URL (Mercury `/relay` → origin). */
 export function normalizeWebSocketRelay(url: string): string | null {
   const trimmed = url.trim();
@@ -67,9 +85,11 @@ export function normalizeWebSocketRelay(url: string): string | null {
   if (!normalized.startsWith('ws://') && !normalized.startsWith('wss://')) return null;
   try {
     const u = new URL(normalized);
-    const host = u.hostname.toLowerCase();
+    const host = migrateLegacyRelayHost(u.hostname.toLowerCase());
     // Clearnet browser clients cannot reach Tor or I2P without a local proxy.
     if (host.endsWith('.onion') || host.endsWith('.i2p')) return null;
+    if (APP_BLOCKED_HOSTS.has(host)) return null;
+    u.hostname = host;
     if (host === MERCURY_HOST) {
       const path = u.pathname.replace(/\/+$/, '') || '';
       if (path === '/relay') u.pathname = '';

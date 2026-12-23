@@ -255,7 +255,7 @@ export function socialStack(): string[] {
 }
 
 /**
- * Popular relays used only to find a missing note / embed (Primus, nos.lol, …).
+ * Popular relays used only to find a missing note / embed (Primus, pipe, …).
  * Only when the GitCitadel preset relays setting is on (always for signed-out).
  */
 export function socialSearchStack(): string[] {

@@ -200,7 +200,7 @@ async function flushEditQueue(): Promise<void> {
         })
       );
 
-      // Prefer social hosts only — socialSearchStack fans out to Primus/nos.lol/…
+      // Prefer social hosts only — socialSearchStack fans out to Primus/pipe/…
       // and under load those REQs only deepen the pool queue for a rare kind.
       const scope = withPreferredRelays([...socialStack()], [], BATCH_RELAY_CAP);
       const filter: Filter = {

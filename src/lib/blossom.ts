@@ -235,6 +235,109 @@ export async function sha256Hex(bytes: ArrayBuffer | Uint8Array): Promise<string
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+const EXT_TO_MIME: Record<string, string> = {
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.mp4': 'video/mp4',
+  '.m4v': 'video/mp4',
+  '.webm': 'video/webm',
+  '.mov': 'video/quicktime',
+  '.mp3': 'audio/mpeg',
+  '.ogg': 'audio/ogg',
+  '.wav': 'audio/wav',
+  '.pdf': 'application/pdf'
+};
+
+export function isGenericMime(mimeType: string | undefined | null): boolean {
+  const mime = mimeType?.trim().toLowerCase() ?? '';
+  return (
+    !mime ||
+    mime === '*/*' ||
+    mime === 'application/octet-stream' ||
+    mime === 'binary/octet-stream' ||
+    mime === 'application/binary'
+  );
+}
+
+function mimeFromFileName(fileName: string | undefined | null): string | undefined {
+  const name = fileName?.trim().toLowerCase() ?? '';
+  const dot = name.lastIndexOf('.');
+  if (dot < 0) return undefined;
+  return EXT_TO_MIME[name.slice(dot)];
+}
+
+/** Sniff a concrete media type from magic bytes when the picker reports a generic MIME. */
+export function sniffMime(bytes: Uint8Array): string | undefined {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return 'image/png';
+  }
+  if (
+    bytes.length >= 6 &&
+    bytes[0] === 0x47 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x38
+  ) {
+    return 'image/gif';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return 'image/webp';
+  }
+  if (
+    bytes.length >= 8 &&
+    bytes[4] === 0x66 &&
+    bytes[5] === 0x74 &&
+    bytes[6] === 0x79 &&
+    bytes[7] === 0x70
+  ) {
+    const brand = bytes.length >= 12 ? String.fromCharCode(bytes[8]!, bytes[9]!, bytes[10]!, bytes[11]!).toLowerCase() : '';
+    return brand.startsWith('qt') ? 'video/quicktime' : 'video/mp4';
+  }
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x1a &&
+    bytes[1] === 0x45 &&
+    bytes[2] === 0xdf &&
+    bytes[3] === 0xa3
+  ) {
+    return 'video/webm';
+  }
+  return undefined;
+}
+
+/** Prefer a concrete picker MIME, then the filename, then magic bytes. */
+export function resolveUploadMime(
+  fileName: string | undefined | null,
+  mimeType: string | undefined | null,
+  bytes?: Uint8Array
+): string | undefined {
+  const declared = mimeType?.trim() || undefined;
+  if (declared && !isGenericMime(declared)) return declared;
+  return mimeFromFileName(fileName) ?? (bytes ? sniffMime(bytes) : undefined) ?? declared;
+}
+
 export function imetaTagFromUpload(opts: {
   url: string;
   mime?: string;

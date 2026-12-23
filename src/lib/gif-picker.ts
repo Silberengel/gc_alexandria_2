@@ -17,8 +17,7 @@ import { withClientTag } from './sign';
 
 export const GIF_RELAY_URLS = [
   'wss://thecitadel.nostr1.com',
-  'wss://primus.nostr1.com',
-  'wss://nos.lol'
+  'wss://primus.nostr1.com'
 ] as const;
 
 export const GIF_TOPIC_TAG = 'gif';

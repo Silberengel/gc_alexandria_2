@@ -267,4 +267,41 @@ describe('buildComposePartial', () => {
       ok: true,
     });
   });
+
+  it('keeps picture and video files in imeta and fills a missing video title', () => {
+    const picture = buildComposePartial({
+      kind: 20,
+      content: 'A caption\nhttps://cdn.example/photo.jpg',
+      values: {},
+      imetaTags: [['imeta', 'url https://cdn.example/photo.jpg']]
+    });
+    expect(picture.content).toBe('A caption');
+    expect(picture.tags).toContainEqual(['imeta', 'url https://cdn.example/photo.jpg', 'm image/jpeg']);
+    expect(
+      validateComposeForm({
+        kind: 20,
+        content: 'A caption\nhttps://cdn.example/photo.jpg',
+        values: {},
+        imetaTags: [['imeta', 'url https://cdn.example/photo.jpg']]
+      })
+    ).toEqual({ ok: true });
+
+    const video = buildComposePartial({
+      kind: 21,
+      content: 'Harbor at dusk\nhttps://cdn.example/clip.mp4',
+      values: {},
+      imetaTags: [['imeta', 'url https://cdn.example/clip.mp4']]
+    });
+    expect(video.content).toBe('Harbor at dusk');
+    expect(video.tags).toContainEqual(['title', 'Harbor at dusk']);
+    expect(video.tags).toContainEqual(['imeta', 'url https://cdn.example/clip.mp4', 'm video/mp4']);
+    expect(
+      validateComposeForm({
+        kind: 21,
+        content: 'Harbor at dusk',
+        values: {},
+        imetaTags: [['imeta', 'url https://cdn.example/clip.mp4', 'm video/mp4']]
+      })
+    ).toEqual({ ok: true });
+  });
 });

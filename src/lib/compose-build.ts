@@ -26,6 +26,13 @@ import {
   withCalendarDayTags
 } from './nip52';
 import { emojiTagsForContent, mergeEmojiTagRows } from './emoji-compose';
+import {
+  captionOnly,
+  ensureMediaImetaMime,
+  isVideoComposeKind,
+  mediaLivesOnlyInImeta,
+  resolvedVideoTitle
+} from './compose-media-kind';
 
 export type ComposeFormState = {
   kind: number;
@@ -136,10 +143,11 @@ export function buildComposePartial(state: ComposeFormState): {
   tags: string[][];
 } {
   const { kind } = state;
-  const { values, pointerTagExtras } = normalizePointerFieldValues(
-    kind,
-    scrubComposeValues(state.values)
-  );
+  const scrubbedValues = scrubComposeValues(state.values);
+  if (isVideoComposeKind(kind) && !(scrubbedValues.title ?? '').trim()) {
+    scrubbedValues.title = resolvedVideoTitle('', state.content ?? '');
+  }
+  const { values, pointerTagExtras } = normalizePointerFieldValues(kind, scrubbedValues);
   const freeformTags = normalizeFreeformTagRows(state.freeformTags);
   let content: string;
   let tags: string[][];
@@ -227,6 +235,7 @@ export function buildComposePartial(state: ComposeFormState): {
       content = state.content?.trim() ? state.content : String(values.content ?? '');
     }
     content = scrubProseText(content);
+    if (mediaLivesOnlyInImeta(kind)) content = captionOnly(content);
     tags = buildTagsForKind(kind, values, {
       app: 'alexandria',
       content,
@@ -237,8 +246,11 @@ export function buildComposePartial(state: ComposeFormState): {
 
   if (state.imetaTags?.length) {
     for (const row of state.imetaTags) {
-      if (row.length) tags.push(row);
+      if (row.length) tags.push(ensureMediaImetaMime(kind, row));
     }
+  }
+  if (mediaLivesOnlyInImeta(kind)) {
+    tags = tags.map((row) => ensureMediaImetaMime(kind, row));
   }
   {
     const emojiRows = mergeEmojiTagRows(
@@ -275,9 +287,13 @@ export function validateComposeForm(
   state: ComposeFormState,
 ): { ok: true } | { ok: false; error: string } {
   const partial = buildComposePartial(state);
+  const values = { ...state.values };
+  if (isVideoComposeKind(state.kind) && !(values.title ?? '').trim()) {
+    values.title = resolvedVideoTitle('', state.content ?? '');
+  }
   const result = validateCompose(state.kind, {
     content: partial.content,
-    values: state.values,
+    values,
     tags: partial.tags,
     options: isPollComposeKind(state.kind)
       ? filledPollOptions(state.pollOptions ?? [])

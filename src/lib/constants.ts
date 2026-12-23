@@ -39,11 +39,22 @@ export const OG_PREVIEW_URL =
 
 export const THIRD_PARTY_RELAYS = viteList(env.VITE_THIRD_PARTY_RELAYS, [
   'wss://nostr.land',
-  'wss://nostr21.com',
   'wss://relay.sovbit.host',
   'wss://nostr.wine',
   'wss://nostr.xmr.rocks'
 ]);
+
+/**
+ * Never dial these, even when they appear on a NIP-65 list, a favorite, or a tag hint.
+ * Same hosts Imwald blocks, including relays that no longer answer.
+ */
+export const APP_BLOCKED_RELAYS = [
+  'wss://njump.me',
+  'wss://nostr21.com',
+  'wss://auth.nostr1.com',
+  'wss://relay.0xchat.com',
+  'wss://relay.nsec.app'
+] as const;
 
 export const DOCUMENT_SEARCH_RELAYS = viteList(env.VITE_DOCUMENT_SEARCH_RELAYS, [
   'wss://thecitadel.nostr1.com',
@@ -53,9 +64,9 @@ export const DOCUMENT_SEARCH_RELAYS = viteList(env.VITE_DOCUMENT_SEARCH_RELAYS, 
 
 /** Relays for Amber / NostrConnect (`nostrconnect://`) login URIs. */
 export const DEFAULT_NOSTRCONNECT_RELAY = viteList(env.VITE_NOSTRCONNECT_RELAYS, [
-  'wss://relay.nsec.app/',
   'wss://bucket.coracle.social/',
-  'wss://thecitadel.nostr1.com/'
+  'wss://thecitadel.nostr1.com/',
+  'wss://pipe.imwald.eu'
 ]);
 
 export const WIKI_RELAYS = viteList(env.VITE_WIKI_RELAYS, ['wss://relay.wikifreedia.xyz']);
@@ -70,11 +81,10 @@ export const SOCIAL_RELAYS = viteList(env.VITE_SOCIAL_RELAYS, [
 /** Kind 1 / thread search (NIP-10 parents, replies). Comma-separated `VITE_SOCIAL_SEARCH_RELAYS`. */
 export const SOCIAL_SEARCH_RELAYS = viteList(env.VITE_SOCIAL_SEARCH_RELAYS, [
   'wss://primus.nostr1.com',
-  'wss://nos.lol',
   'wss://nostr.mom',
   'wss://nostrelites.org',
   'wss://pipe.imwald.eu',
-  'wss://wheat.happytavern.co'
+  'wss://wheat.oslim.dev'
 ]);
 
 /**

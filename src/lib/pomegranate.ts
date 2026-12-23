@@ -30,9 +30,7 @@ export const POMEGRANATE_KIND_SETUP_ANNOUNCEMENT = 16440
 
 /** Relays where kind-16440 setup announcements live (same list as the admin app / Android). */
 export const POMEGRANATE_SETUP_ANNOUNCEMENT_RELAYS: readonly string[] = [
-  'wss://relay.damus.io',
-  'wss://nos.lol',
-  'wss://nostr.mom',
+  'wss://relay.primal.net',
   'wss://offchain.pub'
 ]
 

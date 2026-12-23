@@ -940,7 +940,7 @@ function bookshelfDirectoryAuthors(npubOrHex?: string): string[] {
 /**
  * Hard library hosts for kind-30045 shelves. Must not depend on the viewer's
  * GitCitadel / Outboxes toggles — curated guides live here even when personal
- * stacks omit them. Never put flaky third-party outbox URLs (nostr21, sovbit)
+ * stacks omit them. Never put flaky third-party outbox URLs such as sovbit
  * on this list: Promise.all in relayPool.query waits for every host, so one
  * dead socket stalls the whole bookshelf paint.
  */

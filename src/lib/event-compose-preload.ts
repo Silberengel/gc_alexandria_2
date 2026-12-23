@@ -6,6 +6,7 @@ import {
   readNip54Pointer
 } from '@silberengel/kind-compose-catalog';
 import { directoryMembersRawFromTags } from './compose-directory-members';
+import { captionOnly, mediaLivesOnlyInImeta } from './compose-media-kind';
 import { mutedRawFromTags } from './compose-mute-list';
 import { authorsRawFromTags } from './compose-people-list';
 import { formatAuthors, type AuthorEntry } from './compose-publication-authors';
@@ -371,7 +372,9 @@ export function eventToComposeDraft(event: Event): ComposeDraftState {
 
   return {
     kind: event.kind,
-    content: event.content ?? '',
+    content: mediaLivesOnlyInImeta(event.kind)
+      ? captionOnly(event.content ?? '')
+      : (event.content ?? ''),
     values,
     hashtags,
     imetaTags,

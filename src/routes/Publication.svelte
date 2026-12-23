@@ -830,7 +830,7 @@
     // Section-only highlight addrs — book/root coords already come from fetchWorkResponses.
     const bookKeySet = new Set(bookKeys);
     const sectionHighlightAddrs = [...new Set(sectionAddrs)].filter((k) => !bookKeySet.has(k));
-    // Landing feeds hunt ratings on socialSearchStack (nos.lol, …); edition page must too.
+    // Landing feeds hunt ratings on socialSearchStack (primus, pipe, …); edition page must too.
     const ratingRelays = [...new Set([...socialStack(), ...socialSearchStack()])];
     const ratingQueryOpts = { includeCooling: true, priority: true } as const;
     const focusRatingId = focusFromUrl().rating;
