@@ -1,4 +1,8 @@
-import { mediaLivesOnlyInImeta as catalogMediaLivesOnlyInImeta } from '@silberengel/kind-compose-catalog';
+import {
+  getKind,
+  mediaLivesOnlyInImeta as catalogMediaLivesOnlyInImeta
+} from '@silberengel/kind-compose-catalog';
+import { KIND } from './constants';
 import { classifyMediaUrl } from './media';
 
 /** NIP-68 / NIP-71 posts keep the file in `imeta`. Content is the caption only. */
@@ -6,8 +10,16 @@ export function mediaLivesOnlyInImeta(kind: number): boolean {
   return catalogMediaLivesOnlyInImeta(kind);
 }
 
+export function isPictureComposeKind(kind: number): boolean {
+  return kind === KIND.PICTURE || getKind(kind)?.handler === 'picture';
+}
+
 export function isVideoComposeKind(kind: number): boolean {
-  return mediaLivesOnlyInImeta(kind) && kind !== 20;
+  return (
+    kind === KIND.VIDEO ||
+    kind === KIND.SHORT_VIDEO ||
+    getKind(kind)?.handler === 'nip71_video'
+  );
 }
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"']+/gi;
@@ -52,18 +64,18 @@ function imetaUrl(tag: string[]): string {
 export function ensureMediaImetaMime(kind: number, tag: string[]): string[] {
   if (tag[0] !== 'imeta' || !mediaLivesOnlyInImeta(kind)) return tag;
   const mime = imetaMime(tag);
-  const want = kind === 20 ? 'image/' : 'video/';
+  const picture = isPictureComposeKind(kind);
+  const want = picture ? 'image/' : 'video/';
   if (mime.startsWith(want)) return tag;
   const url = imetaUrl(tag);
   const classified = url ? classifyMediaUrl(url, mime || undefined) : null;
-  const fallback =
-    kind === 20
-      ? classified === 'image' || !classified
-        ? 'image/jpeg'
-        : ''
-      : classified === 'video' || !classified
-        ? 'video/mp4'
-        : '';
+  const fallback = picture
+    ? classified === 'image' || !classified
+      ? 'image/jpeg'
+      : ''
+    : classified === 'video' || !classified
+      ? 'video/mp4'
+      : '';
   if (!fallback) return tag;
   const withoutMime = tag.filter((item, index) => index === 0 || !item.toLowerCase().startsWith('m '));
   return [...withoutMime, `m ${fallback}`];
