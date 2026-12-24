@@ -57,20 +57,20 @@ export type {
 } from '@silberengel/kind-compose-catalog';
 
 import {
-  getKind,
   validateCompose,
   validateEvent,
 } from '@silberengel/kind-compose-catalog';
 import type { EventValidation } from '@silberengel/kind-compose-catalog';
 
-/** Compose + wire gate used before sign. Unknown catalog kinds are skipped (same as Imwald). */
+/**
+ * Compose + wire gate used before sign.
+ * Unknown NIP-01 kinds use the event-class form (required `d` when addressable).
+ */
 export function assertReadyToSign(partial: {
   kind: number;
   content: string;
   tags: string[][];
 }): EventValidation {
-  if (!getKind(partial.kind)) return { ok: true };
-
   if (partial.kind === 9802) {
     const context =
       partial.tags.find((t) => t[0] === 'context')?.[1] ?? '';

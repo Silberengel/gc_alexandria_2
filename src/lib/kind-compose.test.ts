@@ -10,6 +10,26 @@ describe('kind-compose catalog wiring', () => {
   it('exposes alexandria compose kinds including highlights', () => {
     const kinds = composeKindsForApp('alexandria');
     expect(kinds).toContain(9802);
+    expect(kinds).toContain(11);
+  });
+
+  it('assertReadyToSign applies class-form rules to unknown kinds', () => {
+    expect(
+      assertReadyToSign({ kind: 42, content: 'hello', tags: [] }).ok
+    ).toBe(true);
+    const missingD = assertReadyToSign({
+      kind: 39998,
+      content: 'hello',
+      tags: [],
+    });
+    expect(missingD.ok).toBe(false);
+    expect(
+      assertReadyToSign({
+        kind: 39998,
+        content: 'hello',
+        tags: [['d', 'custom-id']],
+      }).ok
+    ).toBe(true);
   });
 
   it('validateCompose rejects highlight text missing from context', () => {

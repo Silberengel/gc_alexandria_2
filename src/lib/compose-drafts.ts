@@ -1,4 +1,4 @@
-import { composerFieldSpecs, isCatalogued } from '@silberengel/kind-compose-catalog';
+import { composerFieldSpecs } from '@silberengel/kind-compose-catalog';
 import { isKind0TagRowsEmpty } from './compose-kind0';
 
 export type ComposeDraftState = {
@@ -47,7 +47,6 @@ let stagedDraft: { pubkey: string; draft: ComposeDraftState } | null = null;
 let flushListenersInstalled = false;
 
 function baselineValuesForKind(kind: number): Record<string, string> {
-  if (!isCatalogued(kind)) return {};
   const out: Record<string, string> = {};
   for (const f of composerFieldSpecs(kind)) {
     out[f.id] = f.default != null ? String(f.default) : '';

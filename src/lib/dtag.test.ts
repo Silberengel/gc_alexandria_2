@@ -6,6 +6,8 @@ describe('normalizeDTag', () => {
     expect(normalizeDTag('Bitcoin Wallet')).toBe('bitcoin-wallet');
     expect(normalizeDTag('Sphinx.Chat')).toBe('sphinx-chat');
     expect(normalizeDTag('sphinx_chat')).toBe('sphinx-chat');
+    expect(normalizeDTag('Mr. Smith')).toBe('mr-smith');
+    expect(normalizeDTag('always-.ran')).toBe('always-ran');
   });
 
   it('lowercases Latin AE ligatures', () => {

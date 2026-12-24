@@ -47,6 +47,7 @@ describe('composePickerGroups', () => {
   it('offers the markup editor for djot and asciidoc, not plaintext notes', () => {
     expect(composeMarkupFormat(KIND.TEXT_NOTE, 'Hello **note**.')).toBeNull();
     expect(composeMarkupFormat(KIND.COMMENT, 'A comment')).toBeNull();
+    expect(composeMarkupFormat(KIND.DJOT, 'A thread body.')).toBe('djot');
     expect(composeMarkupFormat(KIND.LONG_FORM, '# Chapter')).toBe('djot');
     expect(composeMarkupFormat(KIND.WIKI, 'A short wiki paragraph.')).toBe('djot');
     expect(composeMarkupFormat(KIND.SPEC, '= Looks like AsciiDoc')).toBe('djot');
@@ -87,6 +88,13 @@ describe('composePickerGroups', () => {
     expect(COMPOSE_METADATA_KINDS).toContain(KIND.BLOSSOM_SERVER_LIST);
     expect(listed.has(KIND.BLOSSOM_SERVER_LIST)).toBe(true);
     expect(showContentBox(KIND.BLOSSOM_SERVER_LIST)).toBe(false);
+  });
+
+  it('offers kind 11 threads under documents', () => {
+    const listed = new Set(composePickerGroups().flatMap((g) => g.kinds));
+    expect(COMPOSE_DOCUMENT_PRESETS).toContain(KIND.DJOT);
+    expect(listed.has(KIND.DJOT)).toBe(true);
+    expect(showContentBox(KIND.DJOT)).toBe(true);
   });
 
   it('offers directories under documents', () => {

@@ -1,16 +1,8 @@
-/** NIP-54 d-tag normalization per features/catalog/dtag_normalize.feature */
+import { normalizeDTag as catalogNormalizeDTag } from '@silberengel/kind-compose-catalog';
 
+/** NIP-54 d-tag normalization per features/catalog/dtag_normalize.feature */
 export function normalizeDTag(input: string): string {
-  const lowered = input.normalize('NFC').toLowerCase();
-  let out = '';
-  for (const ch of lowered) {
-    if (/\s/u.test(ch) || ch === '-' || ch === '.' || ch === '_') {
-      out += '-';
-    } else if (/[\p{L}\p{N}]/u.test(ch)) {
-      out += ch;
-    }
-  }
-  return out.replace(/-+/g, '-').replace(/^-+|-+$/g, '');
+  return catalogNormalizeDTag(input);
 }
 
 export function indexSlug(input: string, maxLen = 255): string {

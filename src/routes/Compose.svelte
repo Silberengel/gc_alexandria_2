@@ -98,6 +98,7 @@
     kindPickerLabel,
     customFormForClass,
     isCatalogued,
+    validateCustomKind,
     type EventClassId,
     type FieldDef
   } from '@silberengel/kind-compose-catalog';
@@ -362,11 +363,7 @@
     !shortNoteEditSource && !otherMode && documentKindSet.has(kind)
   );
 
-  const fields = $derived.by((): FieldDef[] => {
-    if (isCatalogued(kind)) return composerFieldSpecs(kind);
-    const form = customFormForClass(otherClass);
-    return (form?.fields ?? []).filter((f) => f.composer !== false) as FieldDef[];
-  });
+  const fields = $derived.by((): FieldDef[] => composerFieldSpecs(kind));
   const contentMeta = $derived(getKind(kind)?.content);
   const showBody = $derived(showContentBox(kind) || (!isCatalogued(kind) && otherLocked));
   const grammarEligible = $derived(
@@ -375,7 +372,7 @@
   const showHashtags = $derived(
     !shortNoteEditSource &&
       !isMetadataComposeKind(kind) &&
-      (isCatalogued(kind) ? supportsHashtags(kind) : true)
+      supportsHashtags(kind)
   );
   const showFreeform = $derived(
     !shortNoteEditSource && kind !== 0 && (isCatalogued(kind) ? allowExtraTags(kind) : true)
@@ -984,7 +981,7 @@
 
   function emptyValuesFor(nextKind: number): Record<string, string> {
     const out: Record<string, string> = {};
-    const specs = isCatalogued(nextKind) ? composerFieldSpecs(nextKind) : [];
+    const specs = composerFieldSpecs(nextKind);
     for (const f of specs) {
       if (f.default != null) out[f.id] = String(f.default);
       else out[f.id] = '';
@@ -1753,6 +1750,11 @@
     }
     if (!kindMatchesClass(n, otherClass)) {
       otherError = `Kind ${n} is not in the ${getEventClass(otherClass).label} class.`;
+      return;
+    }
+    const custom = validateCustomKind(otherClass, n);
+    if (!custom.ok) {
+      otherError = custom.error;
       return;
     }
 
@@ -4015,19 +4017,6 @@
     flex: 0 0 auto;
     padding: 0.4rem 0.7rem;
     white-space: nowrap;
-  }
-  .compose-upload-btn {
-    cursor: pointer;
-    flex: 0 0 auto;
-    width: 2.2rem;
-    height: 2.2rem;
-  }
-  .compose-upload-btn.is-busy {
-    pointer-events: none;
-    opacity: 0.7;
-  }
-  .compose-upload-btn :global(svg) {
-    display: block;
   }
   .visually-hidden {
     position: absolute;

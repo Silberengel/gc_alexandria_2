@@ -19,8 +19,9 @@ export type MediaItem = {
 
 const URL_RE = /https?:\/\/[^\s<>"']+/gi;
 const IMAGE_EXT = /\.(?:png|jpe?g|gif|webp|avif|svg)(?:\?|#|$)/i;
-const VIDEO_EXT = /\.(?:mp4|webm|ogv|mov)(?:\?|#|$)/i;
-const AUDIO_EXT = /\.(?:mp3|ogg|wav|m4a|aac)(?:\?|#|$)/i;
+const VIDEO_EXT =
+  /\.(?:mp4|webm|ogv|mov|avi|wmv|flv|mkv|m4v|3gp|3g2)(?:\?|#|$)/i;
+const AUDIO_EXT = /\.(?:mp3|ogg|wav|m4a|aac|flac|opus|wma)(?:\?|#|$)/i;
 
 /** Bare http(s) URL that looks like a raster/vector image (path or query). */
 export const BARE_IMAGE_URL_RE =
@@ -411,9 +412,9 @@ export function rewriteBareImageUrls(
 }
 
 const BARE_VIDEO_URL_RE =
-  /https?:\/\/[^\s<>"'\)\]]+\.(?:mp4|webm|ogv|mov)(?:\?[^\s<>"'\)\]]*)?/gi;
+  /https?:\/\/[^\s<>"'\)\]]+\.(?:mp4|webm|ogv|mov|avi|wmv|flv|mkv|m4v|3gp|3g2)(?:\?[^\s<>"'\)\]]*)?/gi;
 const BARE_AUDIO_URL_RE =
-  /https?:\/\/[^\s<>"'\)\]]+\.(?:mp3|ogg|wav|m4a|aac)(?:\?[^\s<>"'\)\]]*)?/gi;
+  /https?:\/\/[^\s<>"'\)\]]+\.(?:mp3|ogg|wav|m4a|aac|flac|opus|wma)(?:\?[^\s<>"'\)\]]*)?/gi;
 
 /**
  * Bare video/audio URLs → format macros (AsciiDoc) or raw HTML (Djot/plaintext)
@@ -457,7 +458,7 @@ export function promoteImageAutolinks(html: string): string {
 export function promoteAvAutolinks(html: string): string {
   return html
     .replace(
-      /<a\s+([^>]*?)href=(["'])(https?:\/\/[^"']+\.(?:mp4|webm|ogv|mov)(?:\?[^"']*)?)\2([^>]*)>\s*\3\s*<\/a>/gi,
+      /<a\s+([^>]*?)href=(["'])(https?:\/\/[^"']+\.(?:mp4|webm|ogv|mov|avi|wmv|flv|mkv|m4v|3gp|3g2)(?:\?[^"']*)?)\2([^>]*)>\s*\3\s*<\/a>/gi,
       (_full, _pre: string, _q: string, url: string) => {
         if (!isHttpUrl(url)) return _full;
         return `<video src="${url}" controls playsinline preload="metadata"></video>`;

@@ -1,13 +1,13 @@
-import { KIND } from './constants';
+import { mediaLivesOnlyInImeta as catalogMediaLivesOnlyInImeta } from '@silberengel/kind-compose-catalog';
 import { classifyMediaUrl } from './media';
 
 /** NIP-68 / NIP-71 posts keep the file in `imeta`. Content is the caption only. */
 export function mediaLivesOnlyInImeta(kind: number): boolean {
-  return kind === KIND.PICTURE || kind === KIND.VIDEO || kind === KIND.SHORT_VIDEO;
+  return catalogMediaLivesOnlyInImeta(kind);
 }
 
 export function isVideoComposeKind(kind: number): boolean {
-  return kind === KIND.VIDEO || kind === KIND.SHORT_VIDEO;
+  return mediaLivesOnlyInImeta(kind) && kind !== 20;
 }
 
 const MEDIA_URL_RE = /https?:\/\/[^\s<>"']+/gi;
@@ -52,12 +52,12 @@ function imetaUrl(tag: string[]): string {
 export function ensureMediaImetaMime(kind: number, tag: string[]): string[] {
   if (tag[0] !== 'imeta' || !mediaLivesOnlyInImeta(kind)) return tag;
   const mime = imetaMime(tag);
-  const want = kind === KIND.PICTURE ? 'image/' : 'video/';
+  const want = kind === 20 ? 'image/' : 'video/';
   if (mime.startsWith(want)) return tag;
   const url = imetaUrl(tag);
   const classified = url ? classifyMediaUrl(url, mime || undefined) : null;
   const fallback =
-    kind === KIND.PICTURE
+    kind === 20
       ? classified === 'image' || !classified
         ? 'image/jpeg'
         : ''
