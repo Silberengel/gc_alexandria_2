@@ -15,6 +15,7 @@ Feature: Comments, threads, and ratings
     And I see each commenter's userbadge
     And each comment shows a relative created-at time (with the absolute time on hover)
     And kind 1 replies nest under their parent e-tag (or as roots when that e-tag is the edition)
+    And consecutive `>` quote lines in a kind 1 or kind 1111 body, with no other text between them, render as one blockquote
     And each kind 1 or kind 1111 response has a heart button that shows the count of kind 7 "+" likes (rendered as the jumble heart emoji)
     And each response also has a bookmark-icon toggle beside the heart (kind 10003 for other people's events, kind 10001 pin for my own)
 

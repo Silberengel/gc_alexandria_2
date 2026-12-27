@@ -55,6 +55,25 @@ export function prepareLines(text: string): PreparedLine[] {
   return text.split('\n').map(prepareLine);
 }
 
+export type PreparedBlock =
+  | { kind: 'quote'; lines: PreparedLine[] }
+  | { kind: 'line'; line: PreparedLine };
+
+/** Consecutive `>` quote lines become one block; a blank or other line starts a new one. */
+export function groupPreparedLines(lines: PreparedLine[]): PreparedBlock[] {
+  const out: PreparedBlock[] = [];
+  for (const line of lines) {
+    if (line.kind === 'quote') {
+      const last = out[out.length - 1];
+      if (last?.kind === 'quote') last.lines.push(line);
+      else out.push({ kind: 'quote', lines: [line] });
+    } else {
+      out.push({ kind: 'line', line });
+    }
+  }
+  return out;
+}
+
 /** Tokenize inline `*bold*` / `_italic_` left-to-right. Unmatched markers stay literal. */
 export function tokenizeInline(text: string): InlineToken[] {
   if (!text) return [];

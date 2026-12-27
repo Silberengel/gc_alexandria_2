@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Event } from 'nostr-tools';
-  import { prepareLines, tokenizeInline } from '$lib/plaintext-markup';
+  import { groupPreparedLines, prepareLines, tokenizeInline } from '$lib/plaintext-markup';
   import {
     coalescePlainMentionFlows,
     splitNostrRefs,
@@ -248,34 +248,40 @@
       .join('');
   }
 
+  function renderPreparedLine(line: { prefix: string; body: string }): string {
+    return `${escapeHtml(line.prefix)}${renderInline(line.body)}` || '&nbsp;';
+  }
+
   function renderPlainBlockInner(text: string): string {
     // Same step Djot/AsciiDoc use: [[page]] / [Label][] → [label](#/search?d=…).
-    const lines = prepareLines(rewriteWikilinks(text, 'djot'));
-    return lines
-      .map((line) => {
-        const inner = `${escapeHtml(line.prefix)}${renderInline(line.body)}`;
-        if (line.kind === 'greentext') {
-          return `<div class="nrt-greentext">${inner || '&nbsp;'}</div>`;
+    const blocks = groupPreparedLines(prepareLines(rewriteWikilinks(text, 'djot')));
+    return blocks
+      .map((block) => {
+        if (block.kind === 'quote') {
+          const inner = block.lines.map(renderPreparedLine).join('<br>');
+          return `<blockquote class="nrt-quote">${inner}</blockquote>`;
         }
-        if (line.kind === 'quote') {
-          return `<blockquote class="nrt-quote">${inner || '&nbsp;'}</blockquote>`;
+        const inner = renderPreparedLine(block.line);
+        if (block.line.kind === 'greentext') {
+          return `<div class="nrt-greentext">${inner}</div>`;
         }
-        return `<div class="nrt-line">${inner || '&nbsp;'}</div>`;
+        return `<div class="nrt-line">${inner}</div>`;
       })
       .join('');
   }
 
   /** Inline-safe lines so a UserBadge can sit mid-sentence without a hard break. */
   function renderFlowTextInner(text: string): string {
-    const lines = prepareLines(rewriteWikilinks(text, 'djot'));
-    return lines
-      .map((line) => {
-        const inner = `${escapeHtml(line.prefix)}${renderInline(line.body)}`;
-        if (line.kind === 'greentext') {
-          return `<span class="nrt-greentext">${inner || '&nbsp;'}</span>`;
+    const blocks = groupPreparedLines(prepareLines(rewriteWikilinks(text, 'djot')));
+    return blocks
+      .map((block) => {
+        if (block.kind === 'quote') {
+          const inner = block.lines.map(renderPreparedLine).join('<br>');
+          return `<span class="nrt-quote">${inner}</span>`;
         }
-        if (line.kind === 'quote') {
-          return `<span class="nrt-quote">${inner || '&nbsp;'}</span>`;
+        const inner = renderPreparedLine(block.line);
+        if (block.line.kind === 'greentext') {
+          return `<span class="nrt-greentext">${inner}</span>`;
         }
         return `<span class="nrt-phrase">${inner}</span>`;
       })
@@ -581,6 +587,8 @@
     padding-left: 0.75rem;
     border-left: 3px solid color-mix(in srgb, currentColor 25%, transparent);
     color: color-mix(in srgb, currentColor 75%, transparent);
+    white-space: pre-wrap;
+    word-break: break-word;
   }
   .nrt-flow :global(.nrt-quote) {
     margin: 0;
