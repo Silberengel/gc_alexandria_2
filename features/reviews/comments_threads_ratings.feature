@@ -46,6 +46,7 @@ Feature: Comments, threads, and ratings
     Then that reply is a kind 1 NIP-10 note with root and reply e-tags
     When I reply to a kind 1111 comment or a kind 9802 highlight
     Then that reply is a kind 1111 NIP-22 comment
+    And a reply recovers a missing root author P from the E/A pointer, and a missing parent author p from the e/a pointer or parent event
     When I reply to a kind 34259 rating
     Then that reply is a kind 1111 NIP-22 comment targeted at that rating
     When I like a rating, highlight, kind 1 note, or kind 1111 comment

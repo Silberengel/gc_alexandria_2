@@ -16,6 +16,7 @@ import {
   socialStack
 } from './nostr/selector';
 import { cachedEventsReferencing } from './nostr/cache';
+import { memoryGetEvent } from './nostr/event-memory';
 import { eventAddress } from './nostr/verify';
 import { splitNostrRefs } from './nostr-refs';
 import { ingestShortNoteEdit } from './short-note-edits';
@@ -360,9 +361,91 @@ export function nip10ReplyTags(
   ];
 }
 
+const HEX_PK = /^[0-9a-f]{64}$/;
+
+function asPubkey(value: string | undefined): string | null {
+  const v = (value ?? '').trim().toLowerCase();
+  return HEX_PK.test(v) ? v : null;
+}
+
+/** Fill NIP-22 `P` when a parent 1111 copied `E`/`A` but omitted the root author. */
+function withCommentRootAuthor(tags: string[][], target: Event, replyTo?: Event): string[][] {
+  if (tags.some((t) => t[0] === 'P' && asPubkey(t[1]))) return tags;
+  const E = tags.find((t) => t[0] === 'E' && t[1]);
+  const A = tags.find((t) => t[0] === 'A' && t[1]);
+  if (!E && !A) return tags;
+
+  let pk =
+    asPubkey(E?.[3]) ||
+    (E?.[1] ? asPubkey(memoryGetEvent(E[1])?.pubkey) : null) ||
+    (replyTo && E?.[1] && replyTo.id.toLowerCase() === E[1].toLowerCase()
+      ? asPubkey(replyTo.pubkey)
+      : null) ||
+    (E?.[1] && target.id.toLowerCase() === E[1].toLowerCase() ? asPubkey(target.pubkey) : null);
+
+  if (!pk && A?.[1]) {
+    const parts = A[1].split(':');
+    pk = asPubkey(parts[1]);
+  }
+  if (!pk) return tags;
+
+  const out = tags.map((t) => [...t]);
+  const kIdx = out.findIndex((t) => t[0] === 'K');
+  const row = ['P', pk];
+  if (kIdx >= 0) out.splice(kIdx + 1, 0, row);
+  else out.push(row);
+  return out;
+}
+
+function eTagAuthor(tag: string[] | undefined): string | null {
+  if (!tag) return null;
+  const marker = tag[3];
+  if (marker === 'root' || marker === 'reply' || marker === 'mention') {
+    return asPubkey(tag[4]);
+  }
+  return asPubkey(tag[3]) ?? asPubkey(tag[4]);
+}
+
+/** Fill NIP-22 `p` when the parent is a Nostr event but the parent author tag is missing. */
+function withCommentParentAuthor(tags: string[][], target: Event, replyTo?: Event): string[][] {
+  if (tags.some((t) => t[0] === 'p' && asPubkey(t[1]))) return tags;
+  const e = tags.find((t) => t[0] === 'e' && t[1]);
+  const a = tags.find((t) => t[0] === 'a' && t[1]);
+  if (!e && !a) return tags;
+
+  let pk =
+    eTagAuthor(e) ||
+    (e?.[1] ? asPubkey(memoryGetEvent(e[1])?.pubkey) : null) ||
+    (replyTo && e?.[1] && replyTo.id.toLowerCase() === e[1].toLowerCase()
+      ? asPubkey(replyTo.pubkey)
+      : null) ||
+    (e?.[1] && target.id.toLowerCase() === e[1].toLowerCase() ? asPubkey(target.pubkey) : null);
+
+  if (!pk && a?.[1]) {
+    const coord = a[1];
+    const targetCoord = nip22Coordinate(target);
+    if (replyTo && nip22Coordinate(replyTo) === coord) pk = asPubkey(replyTo.pubkey);
+    else if (targetCoord && targetCoord === coord) pk = asPubkey(target.pubkey);
+    else pk = asPubkey(coord.split(':')[1]);
+  }
+  if (!pk) pk = replyTo ? asPubkey(replyTo.pubkey) : asPubkey(target.pubkey);
+  if (!pk) return tags;
+
+  const out = tags.map((t) => [...t]);
+  const kIdx = out.findIndex((t) => t[0] === 'k');
+  const row = ['p', pk];
+  if (kIdx >= 0) out.splice(kIdx + 1, 0, row);
+  else out.push(row);
+  return out;
+}
+
 export function nip22TagsForTarget(target: Event, replyTo?: Event): string[][] {
   // Shared wire shape lives in kind-compose-catalog (NIP-22 root/parent scopes).
-  return buildNip22TagsForTarget(target, replyTo);
+  return withCommentParentAuthor(
+    withCommentRootAuthor(buildNip22TagsForTarget(target, replyTo), target, replyTo),
+    target,
+    replyTo
+  );
 }
 
 /** Social + document (+ inbox/outbox when signed in). Kind 1 search relays are a follow-up. */

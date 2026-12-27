@@ -39,6 +39,7 @@ import {
 } from './media';
 import { nip19, type Event } from 'nostr-tools';
 import { GITCITADEL_CURATOR_HEX } from './hex';
+import { rememberEvents, resetEventMemoryForTests } from './nostr/event-memory';
 
 function ev(over: Partial<Event> & { tags?: string[][] }): Event {
   return {
@@ -947,6 +948,142 @@ describe('comment draft kinds', () => {
       ['e', note.id, '', 'root', note.pubkey]
     ]);
     expect(nip10ReplyTags(note)).toContainEqual(['e', note.id, '', 'root', note.pubkey]);
+  });
+
+  it('fills root author P when a nested 1111 omitted it', () => {
+    const rootId = '000045b3c837903ab23533df138a7298839b9791bea46767acf3f95e980ca940';
+    const parentId = '00000ba030f2ea15c54d947a2afd67f4d833d85add63ee490ff79eabbe95aea5';
+    const rootAuthor = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const parentAuthor = 'e2ccf7cf20403f3f2a4a55b328f0de3be38558a7d5f33632fdaaefc726c1c8eb';
+    const op = ev({
+      id: rootId,
+      kind: KIND.TEXT_NOTE,
+      pubkey: rootAuthor,
+      tags: []
+    });
+    const nested = ev({
+      id: '0000caab12c4dda2e498420013a00d7153968bc35860868dabd0f0662fb2c5c7',
+      kind: KIND.COMMENT,
+      pubkey: '6e75f7972397ca3295e0f4ca0fbc6eb9cc79be85bafdd56bd378220ca8eee74e',
+      tags: [
+        ['E', rootId, 'wss://nos.lol'],
+        ['K', '1'],
+        ['e', parentId, '', parentAuthor],
+        ['k', '1'],
+        ['p', parentAuthor]
+      ]
+    });
+    const tags = nip22TagsForTarget(op, nested);
+    expect(tags).toContainEqual(['E', rootId, 'wss://nos.lol']);
+    expect(tags).toContainEqual(['K', '1']);
+    expect(tags).toContainEqual(['P', rootAuthor]);
+    expect(tags).toContainEqual(['e', nested.id, '', nested.pubkey]);
+    expect(tags).toContainEqual(['p', nested.pubkey]);
+    expect(commentDraft(op, 'roll', nested).kind).toBe(KIND.COMMENT);
+  });
+
+  it('fills parent author p when a nested 1111 omitted it', () => {
+    const rootId = '000045b3c837903ab23533df138a7298839b9791bea46767acf3f95e980ca940';
+    const parentId = '00000ba030f2ea15c54d947a2afd67f4d833d85add63ee490ff79eabbe95aea5';
+    const rootAuthor = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+    const parentAuthor = 'e2ccf7cf20403f3f2a4a55b328f0de3be38558a7d5f33632fdaaefc726c1c8eb';
+    const nestedAuthor = '6e75f7972397ca3295e0f4ca0fbc6eb9cc79be85bafdd56bd378220ca8eee74e';
+    const op = ev({
+      id: rootId,
+      kind: KIND.TEXT_NOTE,
+      pubkey: rootAuthor,
+      tags: []
+    });
+    const nested = ev({
+      id: '0000caab12c4dda2e498420013a00d7153968bc35860868dabd0f0662fb2c5c7',
+      kind: KIND.COMMENT,
+      pubkey: nestedAuthor,
+      tags: [
+        ['E', rootId, 'wss://nos.lol'],
+        ['K', '1'],
+        ['P', rootAuthor],
+        ['e', parentId, '', parentAuthor],
+        ['k', '1']
+      ]
+    });
+    const tags = nip22TagsForTarget(op, nested);
+    expect(tags).toContainEqual(['e', nested.id, '', nestedAuthor]);
+    expect(tags).toContainEqual(['k', '1111']);
+    expect(tags).toContainEqual(['p', nestedAuthor]);
+    expect(commentDraft(op, 'roll', nested).kind).toBe(KIND.COMMENT);
+  });
+
+  it('uses the e-tagged parent author from memory when the reply target has no pubkey', () => {
+    resetEventMemoryForTests();
+    const rootId = '000045b3c837903ab23533df138a7298839b9791bea46767acf3f95e980ca940';
+    const parentAuthor = '6e75f7972397ca3295e0f4ca0fbc6eb9cc79be85bafdd56bd378220ca8eee74e';
+    const op = ev({
+      id: rootId,
+      kind: KIND.TEXT_NOTE,
+      pubkey: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+      tags: []
+    });
+    const parent = ev({
+      id: '0000caab12c4dda2e498420013a00d7153968bc35860868dabd0f0662fb2c5c7',
+      kind: KIND.COMMENT,
+      pubkey: parentAuthor,
+      tags: [
+        ['E', rootId, '', op.pubkey],
+        ['K', '1'],
+        ['P', op.pubkey],
+        ['e', rootId, '', op.pubkey],
+        ['k', '1'],
+        ['p', op.pubkey]
+      ]
+    });
+    rememberEvents([op, parent]);
+    const broken = { ...parent, pubkey: '' };
+    const tags = nip22TagsForTarget(op, broken);
+    expect(tags).toContainEqual(['p', parentAuthor]);
+    resetEventMemoryForTests();
+  });
+
+  it('uses the E-tagged root author when the thread OP is a different event', () => {
+    resetEventMemoryForTests();
+    const noteId = '00003b6b75c90634032ec8c5daa94b75218639608a0e72d2a60b3e4d76f2382a';
+    const commentRootId = '000045b3c837903ab23533df138a7298839b9791bea46767acf3f95e980ca940';
+    const parentId = '00000ba030f2ea15c54d947a2afd67f4d833d85add63ee490ff79eabbe95aea5';
+    const noteAuthor = 'e2ccf7cf20403f3f2a4a55b328f0de3be38558a7d5f33632fdaaefc726c1c8eb';
+    const commentRootAuthor = '6e75f7972397ca3295e0f4ca0fbc6eb9cc79be85bafdd56bd378220ca8eee74e';
+    const note = ev({
+      id: noteId,
+      kind: KIND.TEXT_NOTE,
+      pubkey: noteAuthor,
+      tags: []
+    });
+    const commentRoot = ev({
+      id: commentRootId,
+      kind: KIND.COMMENT,
+      pubkey: commentRootAuthor,
+      tags: [
+        ['E', noteId, '', noteAuthor],
+        ['K', '1'],
+        ['P', noteAuthor]
+      ]
+    });
+    const nested = ev({
+      id: '0000caab12c4dda2e498420013a00d7153968bc35860868dabd0f0662fb2c5c7',
+      kind: KIND.COMMENT,
+      pubkey: commentRootAuthor,
+      tags: [
+        ['E', commentRootId, 'wss://nos.lol'],
+        ['K', '1'],
+        ['e', parentId, '', noteAuthor],
+        ['k', '1'],
+        ['p', noteAuthor]
+      ]
+    });
+    rememberEvents([note, commentRoot, nested]);
+    const tags = nip22TagsForTarget(note, nested);
+    expect(tags).toContainEqual(['E', commentRootId, 'wss://nos.lol']);
+    expect(tags).toContainEqual(['P', commentRootAuthor]);
+    expect(tags.some((t) => t[0] === 'P' && t[1] === noteAuthor)).toBe(false);
+    resetEventMemoryForTests();
   });
 
   it('replies to kind 1111 and 9802 with kind 1111', () => {
