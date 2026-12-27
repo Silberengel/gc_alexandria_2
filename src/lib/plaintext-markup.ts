@@ -35,24 +35,60 @@ export function prepareLine(line: string): PreparedLine {
   if (quote) {
     return { kind: 'quote', prefix: quote[1] ?? '', body: quote[2] ?? '' };
   }
-  const bullet = BULLET_LINE.exec(line);
-  if (bullet) {
-    return { kind: 'normal', prefix: `${bullet[1]}• `, body: bullet[3] ?? '' };
+  return { kind: 'normal', prefix: '', body: line };
+}
+
+type ListKind = 'ul' | 'ol';
+
+function listKind(line: string): ListKind | null {
+  if (BULLET_LINE.test(line)) return 'ul';
+  if (ORDERED_LINE.test(line)) return 'ol';
+  return null;
+}
+
+function asListLine(line: string, kind: ListKind): PreparedLine {
+  if (kind === 'ul') {
+    const bullet = BULLET_LINE.exec(line);
+    return { kind: 'normal', prefix: `${bullet?.[1] ?? ''}• `, body: bullet?.[3] ?? '' };
   }
   const ordered = ORDERED_LINE.exec(line);
-  if (ordered) {
-    return {
-      kind: 'normal',
-      prefix: `${ordered[1]}${ordered[2]}. `,
-      body: ordered[3] ?? ''
-    };
+  return {
+    kind: 'normal',
+    prefix: `${ordered?.[1] ?? ''}${ordered?.[2] ?? ''}. `,
+    body: ordered?.[3] ?? ''
+  };
+}
+
+/** A lone `-`, `*`, or `1.` line stays plaintext. A list needs two consecutive entries. */
+function applyListMarkers(rawLines: string[], prepared: PreparedLine[]): PreparedLine[] {
+  const out = prepared.slice();
+  let i = 0;
+  while (i < rawLines.length) {
+    const kind = prepared[i]?.kind === 'normal' ? listKind(rawLines[i] ?? '') : null;
+    if (!kind) {
+      i += 1;
+      continue;
+    }
+    let end = i + 1;
+    while (
+      end < rawLines.length &&
+      prepared[end]?.kind === 'normal' &&
+      listKind(rawLines[end] ?? '') === kind
+    ) {
+      end += 1;
+    }
+    if (end - i >= 2) {
+      for (let j = i; j < end; j++) out[j] = asListLine(rawLines[j] ?? '', kind);
+    }
+    i = end;
   }
-  return { kind: 'normal', prefix: '', body: line };
+  return out;
 }
 
 export function prepareLines(text: string): PreparedLine[] {
   if (text === '') return [{ kind: 'normal', prefix: '', body: '' }];
-  return text.split('\n').map(prepareLine);
+  const rawLines = text.split('\n');
+  return applyListMarkers(rawLines, rawLines.map(prepareLine));
 }
 
 export type PreparedBlock =

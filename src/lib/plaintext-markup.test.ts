@@ -18,13 +18,36 @@ describe('plaintext-markup', () => {
     expect(prepareLine('> ')).toEqual({ kind: 'quote', prefix: '', body: '' });
   });
 
-  it('normalizes list markers', () => {
-    expect(prepareLine('- item').prefix).toBe('• ');
-    expect(prepareLine('2. item')).toEqual({
+  it('keeps a lone dash, star, or number as plaintext', () => {
+    expect(prepareLine('- Riddick')).toEqual({
       kind: 'normal',
-      prefix: '2. ',
-      body: 'item'
+      prefix: '',
+      body: '- Riddick'
     });
+    expect(prepareLines('"You keep what you kill"\n- Riddick')).toEqual([
+      { kind: 'normal', prefix: '', body: '"You keep what you kill"' },
+      { kind: 'normal', prefix: '', body: '- Riddick' }
+    ]);
+    expect(prepareLines('* only one').map((l) => l.body)).toEqual(['* only one']);
+    expect(prepareLines('1. only one')).toEqual([
+      { kind: 'normal', prefix: '', body: '1. only one' }
+    ]);
+  });
+
+  it('normalizes list markers only when a list has at least two entries', () => {
+    expect(prepareLines('- one\n- two').map((l) => l.prefix + l.body)).toEqual([
+      '• one',
+      '• two'
+    ]);
+    expect(prepareLines('* one\n* two').map((l) => `${l.prefix}${l.body}`)).toEqual([
+      '• one',
+      '• two'
+    ]);
+    expect(prepareLines('1. one\n2. two')).toEqual([
+      { kind: 'normal', prefix: '1. ', body: 'one' },
+      { kind: 'normal', prefix: '2. ', body: 'two' }
+    ]);
+    expect(prepareLines('- one\n\n- two').map((l) => l.body)).toEqual(['- one', '', '- two']);
   });
 
   it('tokenizes single-marker emphasis', () => {
