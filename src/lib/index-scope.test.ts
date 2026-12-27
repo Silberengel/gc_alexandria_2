@@ -126,6 +126,7 @@ describe('buildIndexScopedToc', () => {
 
     const painted = collectIndexPaintEvents(day1);
     expect(painted.map((e) => e.id)).toEqual([day1.id, reading.id, verse.id]);
+    expect(resolvePaintIndex(verse, root, toc)?.id).toBe(day1.id);
   });
 
   it('lists Douay indexes without verse rows', () => {

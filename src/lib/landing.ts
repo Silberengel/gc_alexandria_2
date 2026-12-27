@@ -43,7 +43,8 @@ import {
 } from './nostr/selector';
 import { memoryFindByAddress, rememberEvents } from './nostr/event-memory';
 import { warmAddress, warmNavEvent } from './nav-warm';
-import { eventAddress, isTopLevel30040 } from './nostr/verify';
+import { isReadingPlanIndex } from './index-scope';
+import { eventAddress, firstTag, isTopLevel30040 } from './nostr/verify';
 import {
   assignShelves,
   bookshelfChipsFromDirectories,
@@ -656,6 +657,21 @@ export async function fetchSuperindexPaths(childAddr: string, startHop = 0): Pro
 }
 
 /**
+ * When a verse sits in both a bible chapter and a reading-plan day, walk the
+ * bible first so inbound verse links open Douay / KJV rather than a plan.
+ */
+export function preferCanonicalContainingParents(parents: Event[]): Event[] {
+  return [...parents].sort((a, b) => containingParentRank(a) - containingParentRank(b));
+}
+
+function containingParentRank(event: Event): number {
+  if (isReadingPlanIndex(event)) return 1;
+  const d = (firstTag(event, 'd') ?? '').trim().toLowerCase();
+  if (d.startsWith('biblestr-plan-')) return 1;
+  return 0;
+}
+
+/**
  * Indexes that contain `childAddr` via an `a`-tag, nearest parent first
  * (e.g. Numbers ch. 7 → Book of Numbers → Old Testament → …).
  */
@@ -679,7 +695,9 @@ export async function fetchSuperindexes(childAddr: string, startHop = 0): Promis
     });
     if (!parents.length) break;
 
-    const sameAuthor = parents.filter((p) => p.pubkey.toLowerCase() === parsed.pubkey);
+    const sameAuthor = preferCanonicalContainingParents(
+      parents.filter((p) => p.pubkey.toLowerCase() === parsed.pubkey)
+    );
     if (!sameAuthor.length) {
       // Different publisher — surface direct containers and stop (match prior walker).
       for (const p of parents) {

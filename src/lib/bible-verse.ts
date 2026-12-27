@@ -193,6 +193,33 @@ function bibleBookDisplayFallback(book: DouayBook, event: Event): string {
   return formatBibleReferenceParts(book, 1, null, null, naming).replace(/ 1$/, '') || book.name;
 }
 
+/**
+ * Canonical reader path for a passage card: Douay `/acts/6?verses=9-10` or
+ * KJV `/kjv/acts/6?verses=9-10`. Null when the run is not one book chapter.
+ */
+export function biblePassageHref(events: Event[]): string | null {
+  if (!events.length) return null;
+  const first = events[0]!;
+  const naming = bibleVerseEdition(first);
+  const book = bibleVerseBook(first);
+  const chapter = bibleVerseChapter(first);
+  if (!naming || !book || chapter == null) return null;
+  const numbers = events
+    .map(bibleVerseNumber)
+    .filter((n): n is number => n != null && n > 0);
+  if (!numbers.length) return null;
+  for (const event of events) {
+    if (bibleVerseEdition(event) !== naming) return null;
+    if (bibleVerseBook(event)?.code !== book.code) return null;
+    if (bibleVerseChapter(event) !== chapter) return null;
+  }
+  const start = Math.min(...numbers);
+  const end = Math.max(...numbers);
+  const base = naming === 'kjv' ? `/kjv/${book.slug}/${chapter}` : `/${book.slug}/${chapter}`;
+  const qs = start === end ? `verse=${start}` : `verses=${start}-${end}`;
+  return `#${base}?${qs}`;
+}
+
 export function biblePassageLabel(events: Event[]): string | null {
   if (!events.length) return null;
   const naming = bibleVerseEdition(events[0]!) ?? 'douay';

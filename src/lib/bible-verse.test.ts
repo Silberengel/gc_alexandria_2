@@ -4,6 +4,7 @@ import { KIND, LIBRARY_GC_PUBLISHING_PUBKEY } from './constants';
 import {
   bibleContentParts,
   bibleDisplay,
+  biblePassageHref,
   biblePassageLabel,
   groupBibleEmbedBlocks,
   groupReaderSections,
@@ -232,6 +233,7 @@ describe('isBibleVerseEvent', () => {
     expect(isBibleVerseEvent(v1)).toBe(true);
     expect(isBibleVerseEvent(section({ tags: [['type', 'bible'], ['s', '1']] }))).toBe(false);
     expect(biblePassageLabel([v1, v2])).toBe('John 2:2–3');
+    expect(biblePassageHref([v1, v2])).toBe('#/john/2?verses=2-3');
     const grouped = groupBibleEmbedBlocks(
       [
         { type: 'ref', index: 0 },
@@ -241,5 +243,22 @@ describe('isBibleVerseEvent', () => {
     );
     expect(grouped).toHaveLength(1);
     expect(grouped[0]).toMatchObject({ type: 'bible' });
+  });
+
+  it('opens a King James passage on the /kjv chapter path', () => {
+    const v = section({
+      id: '4'.repeat(64),
+      pubkey: LIBRARY_GC_PUBLISHING_PUBKEY,
+      tags: [
+        ['d', 'kjv-acts-6-9'],
+        ['type', 'bible'],
+        ['C', 'bible'],
+        ['T', 'acts'],
+        ['c', '6'],
+        ['s', '9'],
+        ['title', '6:9']
+      ]
+    });
+    expect(biblePassageHref([v])).toBe('#/kjv/acts/6?verse=9');
   });
 });

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { collectSuperindexPaths } from './landing';
+import { collectSuperindexPaths, preferCanonicalContainingParents } from './landing';
 import {
   preferLive,
   subjectsFromPublications,
@@ -545,6 +545,37 @@ describe('collectSuperindexPaths', () => {
     expect(collectSuperindexPaths(chapter, parents).map((path) => path.map((e) => e.tags[0]?.[1]))).toEqual([
       ['bible', 'deuteronomy'],
       ['plan', 'week-3']
+    ]);
+  });
+});
+
+describe('preferCanonicalContainingParents', () => {
+  it('walks the bible chapter before reading-plan parents of the same verse', () => {
+    const plan = ev(
+      [
+        ['d', 'biblestr-plan-chronological-day-342-r1'],
+        ['title', 'Acts 5-6']
+      ],
+      '1'
+    );
+    const year = ev(
+      [
+        ['d', 'biblestr-plan-bible-in-a-year-day-173-r3'],
+        ['title', 'Acts 6']
+      ],
+      '2'
+    );
+    const chapter = ev(
+      [
+        ['d', 'bible-douay-rheims-version-nt-the-acts-the-apostles-acts-ch-6'],
+        ['title', 'Acts Chapter 6']
+      ],
+      '3'
+    );
+    expect(preferCanonicalContainingParents([plan, year, chapter]).map((e) => e.tags[0]?.[1])).toEqual([
+      'bible-douay-rheims-version-nt-the-acts-the-apostles-acts-ch-6',
+      'biblestr-plan-chronological-day-342-r1',
+      'biblestr-plan-bible-in-a-year-day-173-r3'
     ]);
   });
 });

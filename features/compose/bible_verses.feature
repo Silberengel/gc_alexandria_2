@@ -18,3 +18,4 @@ Feature: Bible verses in compose
     Given a note or comment whose content is consecutive bible verse naddrs
     When the body is shown
     Then those verses appear as one passage card with the reference, verse numbers, and edition
+    And the passage heading opens that span in the Douay-Rheims or King James Bible, not a reading plan

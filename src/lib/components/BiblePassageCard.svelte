@@ -3,6 +3,7 @@
   import { link } from 'svelte-spa-router';
   import {
     bibleEditionLabel,
+    biblePassageHref,
     biblePassageLabel,
     bibleVerseEdition,
     bibleVerseNumber,
@@ -21,7 +22,7 @@
     const naming = verses[0] ? bibleVerseEdition(verses[0]) : null;
     return naming ? bibleEditionLabel(naming) : '';
   });
-  const href = $derived(verses[0] ? eventHref(verses[0]) : null);
+  const href = $derived(biblePassageHref(verses) ?? (verses[0] ? eventHref(verses[0]) : null));
 </script>
 
 {#if verses.length}

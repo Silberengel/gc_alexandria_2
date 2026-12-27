@@ -41,6 +41,13 @@ export function countDirectPublicationChildren(event: Event): number {
 /**
  * Reading plans: known d-tags, or a root whose children are almost all `…-day-NNN` indexes.
  */
+/** Plan root, day, or day-reading index (`…-day-001` / `…-day-001-r1`). */
+export function isReadingPlanIndex(event: Event): boolean {
+  if (event.kind !== KIND.PUBLICATION) return false;
+  const d = (firstTag(event, 'd') ?? '').trim();
+  return PLAN_D.has(d) || isPlanDayD(d) || isPlanReadingD(d);
+}
+
 export function isReadingPlanEdition(edition: Event): boolean {
   if (edition.kind !== KIND.PUBLICATION) return false;
   const d = (firstTag(edition, 'd') ?? '').trim();
@@ -301,6 +308,18 @@ export function resolvePaintIndex(target: Event, edition: Event, toc: TocEntry[]
       for (const leaf of listLeafIndexes(edition, toc)) {
         if (childAddresses(leaf).some((a) => a.toLowerCase() === eventAddress(target).toLowerCase())) {
           return leaf;
+        }
+      }
+    }
+    // A verse belongs to a day reading; paint that day, not the lone verse.
+    if (target.kind === KIND.SECTION) {
+      const targetAddr = eventAddress(target).toLowerCase();
+      for (const leaf of listLeafIndexes(edition, toc)) {
+        for (const childAddr of childAddresses(leaf)) {
+          if (childAddr.toLowerCase() === targetAddr) return leaf;
+          const hit = lookupAddress(childAddr);
+          if (!hit) continue;
+          if (childAddresses(hit).some((a) => a.toLowerCase() === targetAddr)) return leaf;
         }
       }
     }
