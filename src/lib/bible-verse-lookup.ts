@@ -22,7 +22,7 @@ import { KIND, LIBRARY_GC_PUBLISHING_PUBKEY } from './constants';
 import { memoryEventsMatching, rememberEvents } from './nostr/event-memory';
 import { mercuryFilter } from './nostr/mercury';
 import { relayPool } from './nostr/pool';
-import { loadDouayEditionSeeds } from './nostr/seed-load';
+import { loadDouayEditionSeeds, loadKjvEditionSeeds } from './nostr/seed-load';
 import { documentStack } from './nostr/selector';
 import { firstTag } from './nostr/verify';
 
@@ -103,9 +103,10 @@ async function resolvePassage(passage: BiblePassage, naming: BibleNaming): Promi
       naming
     );
   }
-  if (naming === 'douay' && (missing(collected, passage, wanted, naming).length || (wanted == null && !orderedVerses(collected, passage, wanted, naming).length))) {
+  if (missing(collected, passage, wanted, naming).length || (wanted == null && !orderedVerses(collected, passage, wanted, naming).length)) {
     try {
-      await loadDouayEditionSeeds();
+      if (naming === 'kjv') await loadKjvEditionSeeds();
+      else await loadDouayEditionSeeds();
     } catch {
       /* seeds optional */
     }

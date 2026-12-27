@@ -37,24 +37,25 @@ Relays and pubkeys default to the values in `src/lib/constants.ts`. Set the `VIT
 
 ### Seeds
 
-Douay-Rheims and its two reading plans load from `/seeds/` when that edition is opened.
+Douay-Rheims, the King James Bible, and the two Douay reading plans load from `/seeds/` when that edition is opened.
 
-`public/seeds/manifest.json` and `public/seeds/plans/*.jsonl` are in git. Verse shards `public/seeds/douay/shard-*.jsonl` (up to 2,000 events each) are gitignored. The committed manifest lists `shard-000` through `shard-019`.
+`public/seeds/manifest.json` and `public/seeds/plans/*.jsonl` are in git. Verse shards `public/seeds/douay/shard-*.jsonl` and `public/seeds/kjv/shard-*.jsonl` (up to 2,000 events each) are gitignored. The committed manifest lists Douay `shard-000` through `shard-019` and KJV `shard-000` through `shard-016`.
 
-Generate the shards where Mercury's HTTP API is reachable. `MERCURY_URL` is that API (default `http://127.0.0.1:4000`), not the public site. The export rewrites the shard list in `manifest.json`. Vite copies `public/seeds/` into `dist/seeds/`.
+Generate the shards where Mercury's HTTP API is reachable. `MERCURY_URL` is that API (default `http://127.0.0.1:4000`), not the public site. Each export rewrites that edition's shard list in `manifest.json`. Vite copies `public/seeds/` into `dist/seeds/`.
 
 ```bash
 npm ci
 MERCURY_URL=http://127.0.0.1:4000 npm run seeds:export-douay
+MERCURY_URL=http://127.0.0.1:4000 npm run seeds:export-kjv
 npm run build
 tar -C dist -czf alexandria-dist.tgz .
 ```
 
-Without the shard files, the manifest still names them, so the reader treats the Douay as seeded and does not walk Mercury. If a shard cannot be read, Read fetches the index from relays.
+Without the shard files, the manifest still names them, so the reader treats that bible as seeded and does not walk Mercury. If a shard cannot be read, Read fetches the index from relays.
 
 ### Web server
 
-- Fall back to `index.html` for `/publication/`, `/wiki/`, `/spec/`, `/article/`, `/search`, `/p/`, `/booklists`, `/settings`, `/about`, `/contact`, `/start`, and Douay paths such as `/luke/9`. The app rewrites them to `/#/…`.
+- Fall back to `index.html` for `/publication/`, `/wiki/`, `/spec/`, `/article/`, `/search`, `/p/`, `/booklists`, `/settings`, `/about`, `/contact`, `/start`, Douay paths such as `/luke/9`, and King James paths such as `/kjv/john/3`. The app rewrites them to `/#/…`.
 - `/seeds/` and `/assets/` must 404 when missing. A shard that returns `index.html` is parsed as verse data.
 - `Cache-Control: no-cache` on `index.html`, `sw.js`, and `/seeds/manifest.json`. Long cache on the shard files (`?v=` is already on those URLs).
 - EPUB and PDF use `VITE_ASCIIDOCTOR_SERVER_URL` when set. Otherwise proxy `/api/asciidoctor/`.

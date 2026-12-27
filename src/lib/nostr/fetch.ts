@@ -143,11 +143,13 @@ function pickBestAddressable(events: Event[], kind: number, pubkey: string): Eve
       best = event;
       continue;
     }
-    const bestSecs = publicationSectionCount(best);
-    const nextSecs = publicationSectionCount(event);
-    if (kind === KIND.PUBLICATION && nextSecs !== bestSecs) {
-      if (nextSecs > bestSecs) best = event;
-      continue;
+    if (kind === KIND.PUBLICATION) {
+      const bestThin = isThinPublicationIndex(best);
+      const nextThin = isThinPublicationIndex(event);
+      if (bestThin !== nextThin) {
+        if (!nextThin) best = event;
+        continue;
+      }
     }
     if (isNewerReplaceable(event, best)) best = event;
   }
@@ -305,7 +307,7 @@ export async function fetchByAddress(
     }
     if (hit && cached) {
       const chosen =
-        publicationSectionCount(hit) >= publicationSectionCount(cached) ? hit : cached;
+        pickBestAddressable([hit, cached], parsed.kind, parsed.pubkey) ?? hit;
       if (chosen === hit) rememberEvents([hit]);
       return hideIfDeleted(chosen);
     }

@@ -152,7 +152,8 @@
     type ReaderGroup,
     isBibleSection,
     isPreambleHeading,
-    offersVerseStyling
+    offersVerseStyling,
+    KJV_EDITION_D
   } from '$lib/bible-verse';
   import VerseStylingToggle from '$lib/components/VerseStylingToggle.svelte';
   import {
@@ -161,6 +162,8 @@
     verseInRange,
     type VerseRange
   } from '$lib/douay-passage';
+  import { findKjvChapterIndex } from '$lib/kjv-passage';
+  import { bibleBookChapterCount } from '$lib/bible-reference';
   import { douayBookBySlug, douayBookByCode } from '$lib/douay-canon';
   import {
     readerShareLocation,
@@ -1073,15 +1076,25 @@
       : tocFromCachedEvents(target, events);
   }
 
+  /** After seeds or a newer replaceable arrives, read against that root — not an older relay copy. */
+  function adoptMemoryEditionRoot(opened: Event): Event {
+    const d = (firstTag(opened, 'd') ?? '').trim();
+    if (!d) return opened;
+    const live = memoryFindByAddress(opened.kind, opened.pubkey, d);
+    if (!live || live.id === opened.id) return opened;
+    if (event?.id === opened.id || event?.id === live.id) event = live;
+    return live;
+  }
+
   async function prefetchTree(target: Event, signal: AbortSignal): Promise<void> {
     try {
-      // Douay and the reading plans ship in /seeds. Load that into the cache
-      // and never ask Mercury to walk the tree. Relays are only a Read fallback
-      // when the seed file itself cannot be read.
+      // Douay, King James, and the reading plans ship in /seeds. Load that into
+      // the cache and never ask Mercury to walk the tree. Relays are only a Read
+      // fallback when the seed file itself cannot be read.
       if (await editionHasLocalSeeds(target)) {
         const seeded = await loadSeedsForEdition(target);
         if (signal.aborted) return;
-        if (seeded?.length) tocForOpenedEdition(target, seeded);
+        if (seeded?.length) tocForOpenedEdition(adoptMemoryEditionRoot(target), seeded);
         return;
       }
       const cached = await cacheGetCompletePublication(eventAddress(target));
@@ -2032,7 +2045,9 @@
             }
           }
         });
-        if (signal.aborted || event?.id !== edition.id) return;
+        if (signal.aborted) return;
+        edition = adoptMemoryEditionRoot(edition);
+        if (event?.id !== edition.id) return;
         // Seeded editions / reading plans: never fan out hundreds of relay index
         // fetches (that only loads day headings — verses stay blank).
         const hasSeeds = await editionHasLocalSeeds(edition);
@@ -2437,6 +2452,11 @@
     const focus = focusFromUrl();
     const book = douayBookBySlug(focus.book);
     if (!book || !Number.isFinite(focus.chapter)) return;
+    const editionD = (firstTag(event, 'd') ?? '').trim();
+    const kjv =
+      editionD === KJV_EDITION_D || editionD.toLowerCase().startsWith('kjv-');
+    if (kjv && bibleBookChapterCount(book, 'kjv') == null) return;
+    const findChapter = kjv ? findKjvChapterIndex : findDouayChapterIndex;
     if (urlMatchesPainted(focus)) {
       if (focus.verses) scrollToMarkedVerse();
       return;
@@ -2461,12 +2481,12 @@
       }
       if (focusKey !== key || event !== edition) return;
       toc = buildIndexScopedToc(edition);
-      let chapterEv = findDouayChapterIndex(book.code, focus.chapter);
+      let chapterEv = findChapter(book.code, focus.chapter);
       for (let i = 0; !chapterEv && i < 60; i += 1) {
         await new Promise((r) => setTimeout(r, 100));
         if (focusKey !== key || event !== edition) return;
         toc = buildIndexScopedToc(edition);
-        chapterEv = findDouayChapterIndex(book.code, focus.chapter);
+        chapterEv = findChapter(book.code, focus.chapter);
       }
       if (!chapterEv || focusKey !== key || event !== edition) return;
       await paintScopedIndex(edition, chapterEv, { network: false });

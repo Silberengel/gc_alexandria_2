@@ -47,7 +47,7 @@ server {
         try_files $uri =404;
     }
 
-    # Douay shards and reading plans. Gzip JSON hard; the client caches by ?v=.
+    # Douay / KJV shards and reading plans. Gzip JSON hard; the client caches by ?v=.
     location /seeds/ {
         default_type application/json;
         gzip_types application/json text/plain;

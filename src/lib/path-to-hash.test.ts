@@ -39,6 +39,7 @@ describe('isSpaPathname', () => {
   it('recognizes Biblestr-shaped Douay chapter paths', () => {
     expect(isSpaPathname('/luke/9')).toBe(true);
     expect(isSpaPathname('/genesis/1')).toBe(true);
+    expect(isSpaPathname('/kjv/john/3')).toBe(true);
     expect(isSpaPathname('/not-a-book/1')).toBe(false);
   });
 });
@@ -93,5 +94,15 @@ describe('rewritePathDeepLinkToHash', () => {
     });
     expect(ok).toBe(true);
     expect(replaceState).toHaveBeenCalledWith(null, '', '/#/luke/9?verses=46-50');
+  });
+
+  it('rewrites a KJV /kjv/john/3?verse= path into a hash route', () => {
+    const ok = rewritePathDeepLinkToHash({
+      pathname: '/kjv/john/3',
+      search: '?verse=16',
+      hash: ''
+    });
+    expect(ok).toBe(true);
+    expect(replaceState).toHaveBeenCalledWith(null, '', '/#/kjv/john/3?verse=16');
   });
 });

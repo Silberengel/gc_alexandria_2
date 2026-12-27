@@ -133,12 +133,12 @@ export default defineConfig(({ mode }) => {
             }
           },
           {
-            // Local Douay / reading-plan seeds — CacheFirst after first fetch (no precache).
+            // Local Douay / KJV / reading-plan seeds — CacheFirst after first fetch (no precache).
             urlPattern: /\/seeds\/.*/i,
             handler: 'CacheFirst',
             options: {
               cacheName: 'alexandria-seeds',
-              expiration: { maxEntries: 64, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              expiration: { maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 365 },
               cacheableResponse: { statuses: [0, 200] }
             }
           },

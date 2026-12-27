@@ -2,10 +2,12 @@
  * Hash-routed SPA: external path links (/publication/..., /wiki/..., /spec/..., /p/..., /search)
  * must become /#/… before the router mounts. Also collapses /publication/naddr/{bech32}
  * (and wiki/spec/nevent/note variants) into /publication/{bech32}.
- * Biblestr-shaped Douay paths (`/luke/9?verses=46-50`) rewrite the same way.
+ * Biblestr-shaped Douay paths (`/luke/9?verses=46-50`) and KJV paths
+ * (`/kjv/john/3?verse=16`) rewrite the same way.
  */
 
 import { isDouayPassagePath } from './douay-passage';
+import { isKjvPassagePath } from './kjv-passage';
 
 const POINTER = '(?:naddr|nevent|note)1[02-9ac-hj-np-z]+';
 
@@ -37,7 +39,7 @@ export function isSpaPathname(pathname: string): boolean {
   ) {
     return true;
   }
-  return isDouayPassagePath(path);
+  return isDouayPassagePath(path) || isKjvPassagePath(path);
 }
 
 /**

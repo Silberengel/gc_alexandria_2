@@ -2,8 +2,10 @@
  * Absolute share URLs for reader panes (Douay Biblestr paths when possible).
  */
 import type { Event } from 'nostr-tools';
+import { bibleBookChapterCount } from './bible-reference';
+import { KJV_EDITION_D } from './bible-verse';
 import { KIND } from './constants';
-import { douayBookByCode } from './douay-canon';
+import { DOUAY_EDITION_D, douayBookByCode } from './douay-canon';
 import { readableEventAddress } from './library-scope';
 import { publicationPath } from './metadata';
 import { eventAddress, firstTag } from './nostr/verify';
@@ -58,9 +60,23 @@ export function withReaderQuote(location: string, quote: string | null | undefin
   return hash ? `#${next}` : next;
 }
 
+function editionD(edition: Event): string {
+  return (firstTag(edition, 'd') ?? '').trim();
+}
+
+function isDouayEdition(edition: Event): boolean {
+  return editionD(edition) === DOUAY_EDITION_D;
+}
+
+function isKjvEdition(edition: Event): boolean {
+  const d = editionD(edition);
+  return d === KJV_EDITION_D || d.toLowerCase().startsWith('kjv-');
+}
+
 /**
  * SPA location (path + query) that opens `target` inside `edition`'s reader.
- * Douay verses/chapters → `/luke/9?verse=…`; else `/publication/…?read=1&section=…`.
+ * Douay verses/chapters → `/luke/9?verse=…`; KJV → `/kjv/john/3?verse=16`;
+ * else `/publication/…?read=1&section=…`.
  * Section coords use `kind:npub:d` for readable share URLs.
  */
 export function readerShareLocation(
@@ -72,12 +88,27 @@ export function readerShareLocation(
   const s = (firstTag(target, 's') ?? '').trim();
   const book = douayBookFromTags(target);
 
-  if (book && c && /^\d+$/.test(c)) {
+  if (book && c && /^\d+$/.test(c) && isDouayEdition(edition)) {
     if (/^\d+$/.test(s)) {
       return withReaderQuote(`/${book.slug}/${c}?verse=${s}`, opts?.quote);
     }
     if (target.kind === 30040 && !s) {
       return withReaderQuote(`/${book.slug}/${c}`, opts?.quote);
+    }
+  }
+
+  if (
+    book &&
+    c &&
+    /^\d+$/.test(c) &&
+    isKjvEdition(edition) &&
+    bibleBookChapterCount(book, 'kjv') != null
+  ) {
+    if (/^\d+$/.test(s)) {
+      return withReaderQuote(`/kjv/${book.slug}/${c}?verse=${s}`, opts?.quote);
+    }
+    if (target.kind === 30040 && !s) {
+      return withReaderQuote(`/kjv/${book.slug}/${c}`, opts?.quote);
     }
   }
 
@@ -95,7 +126,8 @@ export function readerShareLocation(
 
 /**
  * Link that reopens the edition on this index/section/verse.
- * Douay chapters/verses use `/luke/9` / `/luke/9?verse=46`; everything else uses
+ * Douay chapters/verses use `/luke/9` / `/luke/9?verse=46`; KJV uses
+ * `/kjv/john/3` / `/kjv/john/3?verse=16`; everything else uses
  * `#/publication/...?read=1&section=…`.
  */
 export function readerShareUrl(
@@ -105,7 +137,11 @@ export function readerShareUrl(
 ): string {
   const origin = originBase();
   const loc = readerShareLocation(edition, target, opts);
-  if (loc.startsWith('/publication/') || loc.startsWith('/wiki/') || loc.startsWith('/spec/')) {
+  if (
+    loc.startsWith('/publication/') ||
+    loc.startsWith('/wiki/') ||
+    loc.startsWith('/spec/')
+  ) {
     return `${origin}/#${loc}`;
   }
   return `${origin}${loc}`;

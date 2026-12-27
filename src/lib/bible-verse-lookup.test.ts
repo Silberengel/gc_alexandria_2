@@ -11,7 +11,8 @@ vi.mock('./nostr/pool', () => ({
   relayPool: { query: vi.fn(async () => []) }
 }));
 vi.mock('./nostr/seed-load', () => ({
-  loadDouayEditionSeeds: vi.fn(async () => null)
+  loadDouayEditionSeeds: vi.fn(async () => null),
+  loadKjvEditionSeeds: vi.fn(async () => null)
 }));
 
 import { resolveBibleCitation } from './bible-verse-lookup';

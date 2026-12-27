@@ -10,13 +10,15 @@ COPY . .
 # Stamp /version.json and the shell so same-semver deploys still prompt updates.
 ARG GIT_COMMIT=unknown
 ENV GIT_COMMIT=$GIT_COMMIT
-# The image must ship the Douay verses and both reading plans. Shards are
+# The image must ship Douay, King James, and both reading plans. Shards are
 # generated (gitignored); a build without them would silently fall back to Mercury.
 RUN test -s public/seeds/manifest.json \
  && test -s public/seeds/plans/bible-in-a-year.jsonl \
  && test -s public/seeds/plans/chronological.jsonl \
  && test -s public/seeds/douay/shard-000.jsonl \
- && test -s public/seeds/douay/shard-019.jsonl
+ && test -s public/seeds/douay/shard-019.jsonl \
+ && test -s public/seeds/kjv/shard-000.jsonl \
+ && test -s public/seeds/kjv/shard-016.jsonl
 RUN npm run build
 
 FROM nginx:alpine

@@ -75,6 +75,8 @@
     '/article/nevent/:naddr': wrap({ asyncComponent: () => import('./routes/Wiki.svelte') }),
     '/article/note/:naddr': wrap({ asyncComponent: () => import('./routes/Wiki.svelte') }),
     '/article/:naddr': wrap({ asyncComponent: () => import('./routes/Wiki.svelte') }),
+    /** King James: `/kjv/john/3?verse=16` (before the Douay `/:book/:chapter` catch). */
+    '/kjv/:book/:chapter': wrap({ asyncComponent: () => import('./routes/KjvPassage.svelte') }),
     /** Biblestr-compatible Douay: `/luke/9?verses=46-50` (after library routes). */
     '/:book/:chapter': wrap({ asyncComponent: () => import('./routes/DouayPassage.svelte') }),
     '*': wrap({ asyncComponent: () => import('./routes/NotFound.svelte') })

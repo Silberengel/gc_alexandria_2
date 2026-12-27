@@ -37,3 +37,4 @@ Feature: Routes
     Then the app rewrites to /#/publication/{naddr} before the router mounts
     And the edition page opens instead of the landing page
     And /wiki/naddr/{naddr}, /spec/naddr/{naddr}, /article/naddr/{naddr}, and /p/{npub} path links rewrite the same way
+    And Douay `/luke/9` and King James `/kjv/john/3` path links rewrite the same way

@@ -116,6 +116,8 @@ export function groupReaderSections(list: Event[]): ReaderGroup[] {
 }
 
 const KJV_D_PREFIX = 'kjv-';
+/** King James Bible root d-tag from GC Publishing. */
+export const KJV_EDITION_D = 'kjv-bible';
 const TITLE_VERSE = /^(\d+)\s*:\s*(\d+)\s*$/;
 const NADDR_RELAY_HINTS = [
   MERCURY_WSS,
@@ -165,7 +167,7 @@ export function bibleVerseChapter(event: Event): number | null {
 
 export function bibleVerseBook(event: Event): DouayBook | null {
   for (const tag of event.tags) {
-    if (tag[0] !== 'T' || !tag[1]) continue;
+    if ((tag[0] !== 'T' && tag[0] !== 't') || !tag[1]) continue;
     const book = bibleBookFromEventCode(tag[1]);
     if (book) return book;
   }

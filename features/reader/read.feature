@@ -56,6 +56,14 @@ Feature: In-browser reader
     Then the reading pane shows that chapter heading and its verse sections
     And a verse deep link (?read=1&section=) paints the chapter that contains the verse
 
+  Scenario: Seeded bibles load from local shards
+    Given the seed manifest lists the Douay-Rheims and King James editions
+    When I open either bible
+    Then Read loads that edition's verse shards from /seeds
+    And it does not walk Mercury for the tree
+    And Douay chapter links stay on `/luke/9`
+    And King James chapter links use `/kjv/john/3`
+
   Scenario: Whole bible opens on a navigable cover
     Given a type=bible edition whose children are nested 30040 indexes
     When I open /publication/d/{d}/p/{npub}?read=1

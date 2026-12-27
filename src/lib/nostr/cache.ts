@@ -46,7 +46,7 @@ const PUBLICATION_STREAM_PREFIX = '/snapshot/publication-stream/';
 const SEARCH_KEYS_META = 'alexandria-search-keys';
 const MAX_SEARCH_SNAPSHOTS = 24;
 const MAX_PROFILE_PAGE_SNAPSHOTS = 32;
-/** Soft cap for publication stream snapshots (Douay seed is ~38k). */
+/** Soft cap for one publication stream snapshot (Douay seed is ~38k; KJV ~32k). */
 const MAX_PUBLICATION_STREAM_EVENTS = 50_000;
 
 /** Medium-term search result paint — skip relay fan-out while fresh. */

@@ -1,8 +1,9 @@
 /**
- * On-demand local seeds for Douay + reading plans.
+ * On-demand local seeds for Douay, King James, and reading plans.
  * Loaded only when the user opens a matching edition — never on boot.
  */
 import type { Event } from 'nostr-tools';
+import { KJV_EDITION_D } from '../bible-verse';
 import { KIND, LIBRARY_GC_PUBLISHING_PUBKEY } from '../constants';
 import { DOUAY_EDITION_D } from '../douay-canon';
 import { parseAddress } from '../library-scope';
@@ -99,6 +100,18 @@ function matchSeedTarget(
   return null;
 }
 
+function editionSeedStub(d: string): Event {
+  return {
+    id: '',
+    pubkey: LIBRARY_GC_PUBLISHING_PUBKEY,
+    created_at: 0,
+    kind: KIND.PUBLICATION,
+    tags: [['d', d]],
+    content: '',
+    sig: ''
+  };
+}
+
 /**
  * Ingest the bundled Douay shards so compose can resolve DRB citations from memory.
  * Safe to call when the reader already loaded the edition — the in-flight map coalesces.
@@ -106,16 +119,17 @@ function matchSeedTarget(
 export async function loadDouayEditionSeeds(
   opts?: { signal?: AbortSignal }
 ): Promise<Event[] | null> {
-  const stub: Event = {
-    id: '',
-    pubkey: LIBRARY_GC_PUBLISHING_PUBKEY,
-    created_at: 0,
-    kind: KIND.PUBLICATION,
-    tags: [['d', DOUAY_EDITION_D]],
-    content: '',
-    sig: ''
-  };
-  return loadSeedsForEdition(stub, opts);
+  return loadSeedsForEdition(editionSeedStub(DOUAY_EDITION_D), opts);
+}
+
+/**
+ * Ingest the bundled KJV shards so compose can resolve KJV citations from memory.
+ * Safe to call when the reader already loaded the edition — the in-flight map coalesces.
+ */
+export async function loadKjvEditionSeeds(
+  opts?: { signal?: AbortSignal }
+): Promise<Event[] | null> {
+  return loadSeedsForEdition(editionSeedStub(KJV_EDITION_D), opts);
 }
 
 /** True when this edition is covered by /seeds (caller must not relay-warm it). */
@@ -372,7 +386,7 @@ async function ensurePlanDependencies(
 }
 
 /**
- * If this edition is Douay or a known reading plan, fetch the scoped seed shards,
+ * If this edition is Douay, King James, or a known reading plan, fetch the scoped seed shards,
  * ingest them, and persist a complete publication-stream snapshot for the opened edition.
  * Returns the events that belong to the opened edition's stream (all ingested for that load),
  * or null when this edition has no seed (caller continues to Mercury/relays).

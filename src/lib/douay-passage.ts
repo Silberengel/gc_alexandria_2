@@ -91,7 +91,7 @@ export function douayPassagePublicationPath(focus: DouayPassageFocus): string {
 
 /** Douay chapter index from session memory (after seed ingest). */
 export function findDouayChapterIndex(bookCode: string, chapter: number): Event | null {
-  return memoryFindBibleChapter(DOUAY_AUTHOR, bookCode, chapter);
+  return memoryFindBibleChapter(DOUAY_AUTHOR, bookCode, chapter, 'douay');
 }
 
 /** True when a bible section's verse number falls in the marked span. */

@@ -57,6 +57,36 @@ describe('readerShareUrl', () => {
     expect(readerShareUrl(edition, chapter)).toMatch(/\/luke\/9$/);
   });
 
+  it('uses /kjv paths for King James verses and chapters', () => {
+    const kjv = ev({
+      kind: 30040,
+      tags: [
+        ['d', 'kjv-bible'],
+        ['title', 'King James Bible']
+      ]
+    });
+    const verse = ev({
+      tags: [
+        ['d', 'kjv-john-3-16'],
+        ['type', 'bible'],
+        ['T', 'john'],
+        ['c', '3'],
+        ['s', '16']
+      ]
+    });
+    expect(readerShareUrl(kjv, verse)).toMatch(/\/kjv\/john\/3\?verse=16$/);
+    const chapter = ev({
+      kind: 30040,
+      tags: [
+        ['d', 'kjv-john-3'],
+        ['title', 'John 3'],
+        ['T', 'john'],
+        ['c', '3']
+      ]
+    });
+    expect(readerShareUrl(kjv, chapter)).toMatch(/\/kjv\/john\/3$/);
+  });
+
   it('uses publication section deep links for prefaces', () => {
     const preface = ev({
       tags: [

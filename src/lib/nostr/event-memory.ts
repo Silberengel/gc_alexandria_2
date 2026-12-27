@@ -7,9 +7,9 @@ import { firstTag } from './verify';
 
 /**
  * Session-local index of events already shown in the UI (shelves, search, seeds).
- * Caps must fit a full Douay tree (~38k) plus a reading-plan index — trimming below
- * that silently drops Genesis verses while later books survive, so plan days paint
- * as headings with no text.
+ * Caps must fit both bible trees (Douay ~38k + KJV ~32k) plus a reading-plan
+ * index — trimming below that silently drops Genesis verses while later books
+ * survive, so plan days paint as headings with no text.
  */
 const byId = new Map<string, Event>();
 const byAddr = new Map<string, Event>();
@@ -40,9 +40,9 @@ const MAX_SOCIAL_KIND = 800;
 const MAX_REFS = 2_000;
 const MAX_PER_REF = 200;
 
-/** Match Cache Storage publication-stream cap (see cache.ts MAX_PUBLICATION_STREAM_EVENTS). */
-const MAX_BY_ID = 50_000;
-const MAX_BY_ADDR = 55_000;
+/** Both seeded bibles plus plans and catalog events. Per-edition stream cap stays in cache.ts. */
+const MAX_BY_ID = 90_000;
+const MAX_BY_ADDR = 96_000;
 const MAX_META = 1_500;
 
 function trimMap<K, V>(map: Map<K, V>, max: number): void {
@@ -122,15 +122,20 @@ export function rememberEvents(events: Event[]): void {
         touchMap(byAddr, key, event);
         continue;
       }
-      // Reader walks need a/e tags — never let a thin catalog card replace a richer index.
+      // Same id: keep the richer tag set. Different ids: NIP-01 newest wins, except a
+      // thin catalog card must not replace a walkable index of the same address.
       if (event.kind === KIND.PUBLICATION && cur.kind === KIND.PUBLICATION) {
+        if (cur.id.toLowerCase() === id) {
+          touchMap(byAddr, key, preferRicherEvent(cur, event));
+          continue;
+        }
         const curSecs = publicationSectionCount(cur);
         const nextSecs = publicationSectionCount(event);
-        if (nextSecs > curSecs) {
+        if (nextSecs === 0 && curSecs > 0) continue;
+        if (curSecs === 0 && nextSecs > 0) {
           touchMap(byAddr, key, event);
           continue;
         }
-        if (nextSecs < curSecs) continue;
       }
       if (isNewerReplaceable(event, cur)) touchMap(byAddr, key, event);
       else if (cur.id.toLowerCase() === id) touchMap(byAddr, key, preferRicherEvent(cur, event));
@@ -196,7 +201,16 @@ export function memoryFindByAddress(kind: number, pubkey: string, d: string): Ev
       bestKey = key;
       continue;
     }
-    if (kind === KIND.PUBLICATION) {
+    if (kind === KIND.PUBLICATION && hit.id.toLowerCase() !== best.id.toLowerCase()) {
+      const bestSecs = publicationSectionCount(best);
+      const hitSecs = publicationSectionCount(hit);
+      if (hitSecs === 0 && bestSecs > 0) continue;
+      if (bestSecs === 0 && hitSecs > 0) {
+        best = hit;
+        bestKey = key;
+        continue;
+      }
+    } else if (kind === KIND.PUBLICATION && hit.id.toLowerCase() === best.id.toLowerCase()) {
       const bestSecs = publicationSectionCount(best);
       const hitSecs = publicationSectionCount(hit);
       if (hitSecs !== bestSecs) {
@@ -217,13 +231,15 @@ export function memoryFindByAddress(kind: number, pubkey: string, d: string): Ev
 }
 
 /**
- * Douay chapter leaf: kind 30040 with matching book `T` code and chapter `c`.
+ * Bible chapter leaf: kind 30040 with matching book `T` code and chapter `c`.
  * Dedupes address aliases so the same event is only considered once.
+ * `edition` keeps Douay and KJV chapters apart when both trees are in memory.
  */
 export function memoryFindBibleChapter(
   pubkey: string,
   bookCode: string,
-  chapter: number
+  chapter: number,
+  edition: 'douay' | 'kjv' = 'douay'
 ): Event | null {
   const pk = pubkey.toLowerCase();
   const code = bookCode.trim().toLowerCase();
@@ -236,8 +252,16 @@ export function memoryFindBibleChapter(
     seen.add(id);
     if (ev.kind !== KIND.PUBLICATION) continue;
     if (ev.pubkey.toLowerCase() !== pk) continue;
+    const d = (firstTag(ev, 'd') ?? '').trim().toLowerCase();
+    const isKjv = d.startsWith('kjv-');
+    if (edition === 'kjv' ? !isKjv : isKjv) continue;
     if (!ev.tags.some((t) => t[0] === 'c' && (t[1] ?? '').trim() === c)) continue;
-    if (!ev.tags.some((t) => t[0] === 'T' && (t[1] ?? '').trim().toLowerCase() === code)) continue;
+    if (
+      !ev.tags.some(
+        (t) => (t[0] === 'T' || t[0] === 't') && (t[1] ?? '').trim().toLowerCase() === code
+      )
+    )
+      continue;
     const hasVerseChild = ev.tags.some((t) => t[0] === 'a' && (t[1] ?? '').startsWith(`${KIND.SECTION}:`));
     if (hasVerseChild) return ev;
     if (!best) best = ev;

@@ -12,6 +12,7 @@ Feature: Bible verses in compose
     And a leading KJV uses Protestant book names and rejects deuterocanonical books
     And Insert adds one nostr:naddr line per verse after the draft text
     And a citation longer than 80 verses is refused
+    And when Mercury and relays miss, lookup loads the matching Douay or King James seed shards
 
   Scenario: Embedded verses render as a passage
     Given a note or comment whose content is consecutive bible verse naddrs

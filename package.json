@@ -11,7 +11,8 @@
     "test": "vitest run",
     "starter-guides:dry-run": "node scripts/publish-starter-guides.mjs",
     "starter-guides:publish": "node scripts/publish-starter-guides.mjs --publish",
-    "seeds:export-douay": "node scripts/export-douay-seeds.mjs"
+    "seeds:export-douay": "node scripts/export-douay-seeds.mjs",
+    "seeds:export-kjv": "node scripts/export-kjv-seeds.mjs"
   },
   "dependencies": {
     "@asciidoctor/core": "^3.0.4",

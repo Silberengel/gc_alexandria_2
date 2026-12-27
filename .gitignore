@@ -8,7 +8,8 @@ dist/
 __pycache__/
 .env
 .env.*
-# Douay verse shards are large and generated. They are not committed, but a
+# Bible verse shards are large and generated. They are not committed, but a
 # production image build requires them in this directory (see Dockerfile).
-# Regenerate with: npm run seeds:export-douay
+# Regenerate with: npm run seeds:export-douay && npm run seeds:export-kjv
 public/seeds/douay/*.jsonl
+public/seeds/kjv/*.jsonl
