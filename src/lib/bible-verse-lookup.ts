@@ -22,6 +22,7 @@ import { KIND, LIBRARY_GC_PUBLISHING_PUBKEY } from './constants';
 import { memoryEventsMatching, rememberEvents } from './nostr/event-memory';
 import { mercuryFilter } from './nostr/mercury';
 import { relayPool } from './nostr/pool';
+import { putNewest } from './nostr/replaceable';
 import { loadDouayEditionSeeds, loadKjvEditionSeeds } from './nostr/seed-load';
 import { documentStack } from './nostr/selector';
 import { firstTag } from './nostr/verify';
@@ -303,8 +304,7 @@ function absorb(into: Map<string, Event>, events: Event[], naming: BibleNaming):
   for (const event of events) {
     if (!bibleVerseMatchesEdition(event, naming)) continue;
     const key = (firstTag(event, 'd') ?? '').trim() || event.id;
-    const previous = into.get(key);
-    if (!previous || event.created_at >= previous.created_at) into.set(key, event);
+    putNewest(into, key, event);
   }
 }
 

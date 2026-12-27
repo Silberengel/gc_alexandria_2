@@ -24,11 +24,12 @@ function verse(opts: {
   chapter: number;
   verse: number;
   content: string;
+  created_at?: number;
 }): Event {
   return {
     id: opts.id.padEnd(64, 'a').slice(0, 64),
     pubkey: LIBRARY_GC_PUBLISHING_PUBKEY,
-    created_at: 1,
+    created_at: opts.created_at ?? 1,
     kind: KIND.SECTION,
     tags: [
       ['d', opts.d],
@@ -101,5 +102,61 @@ describe('resolveBibleCitation', () => {
     const drb = await resolveBibleCitation(parseBibleCitation('DRB John 3:16')!);
     expect(kjv.ok && kjv.hit.verses[0]?.content).toContain('For God so loved the world.');
     expect(drb.ok && drb.hit.verses[0]?.content).toContain('only begotten Son');
+  });
+
+  it('keeps the NIP-01 winner when verse copies share created_at', async () => {
+    const low = verse({
+      id: 'a',
+      d: 'bible-douay-john-1-1',
+      book: 'john',
+      chapter: 1,
+      verse: 1,
+      content: 'In the beginning was the Word.',
+      created_at: 10
+    });
+    const high = verse({
+      id: 'f',
+      d: 'bible-douay-john-1-1',
+      book: 'john',
+      chapter: 1,
+      verse: 1,
+      content: 'In the beginning was the Word (later copy).',
+      created_at: 10
+    });
+    const citation = parseBibleCitation('John 1:1')!;
+
+    rememberEvents([high, low]);
+    const first = await resolveBibleCitation(citation);
+    expect(first.ok && first.hit.verses[0]?.id).toBe(low.id);
+
+    resetEventMemoryForTests();
+    rememberEvents([low, high]);
+    const second = await resolveBibleCitation(citation);
+    expect(second.ok && second.hit.verses[0]?.id).toBe(low.id);
+  });
+
+  it('prefers a newer verse copy over an older one', async () => {
+    rememberEvents([
+      verse({
+        id: 'a',
+        d: 'bible-douay-john-1-1',
+        book: 'john',
+        chapter: 1,
+        verse: 1,
+        content: 'Older wording.',
+        created_at: 10
+      }),
+      verse({
+        id: 'f',
+        d: 'bible-douay-john-1-1',
+        book: 'john',
+        chapter: 1,
+        verse: 1,
+        content: 'Newer wording.',
+        created_at: 20
+      })
+    ]);
+    const result = await resolveBibleCitation(parseBibleCitation('John 1:1')!);
+    expect(result.ok && result.hit.verses[0]?.content).toBe('Newer wording.');
   });
 });
