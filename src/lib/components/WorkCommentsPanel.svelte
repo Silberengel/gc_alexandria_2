@@ -212,6 +212,7 @@
           bind:emojiTags={commentEmoji}
           bind:asKind1Reply
           draftScope={commentDraftScope}
+          embedCandidates={[target, ...threadEvents]}
           {posting}
           {offerKind1}
           onSubmit={() => postComment()}

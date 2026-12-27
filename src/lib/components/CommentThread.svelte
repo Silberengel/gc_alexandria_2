@@ -170,6 +170,7 @@
         bind:emojiTags={replyEmoji}
         bind:asKind1Reply
         draftScope={replyDraftScope}
+        embedCandidates={event ? [target, event] : [target]}
         placeholder="Write a reply"
         {posting}
         {offerKind1}

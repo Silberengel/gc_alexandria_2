@@ -31,6 +31,8 @@
      * When set, text + drawings restore after navigation / refresh.
      */
     draftScope?: string;
+    /** Thread events offered first when embed search is blank. */
+    embedCandidates?: Event[];
     onSubmit: () => void | boolean | Promise<void | boolean>;
     onCancel?: () => void;
   }
@@ -45,6 +47,7 @@
     offerKind1 = false,
     asKind1Reply = $bindable(false),
     draftScope = '',
+    embedCandidates = [],
     onSubmit,
     onCancel
   }: Props = $props();
@@ -240,6 +243,8 @@
       bind:content={value}
       bind:imetaTags
       bind:emojiTags
+      {embedCandidates}
+      embedIsReply={true}
     />
     <button
       class="btn btn-primary"

@@ -1,7 +1,10 @@
 <script lang="ts">
+  import type { Event as NostrEvent } from 'nostr-tools';
   import { appendBibleNaddrs } from '$lib/bible-verse';
   import type { BibleSearchHit } from '$lib/bible-verse-lookup';
+  import { appendEmbedReference } from '$lib/compose-embed';
   import BiblePicker from './BiblePicker.svelte';
+  import ComposeEmbedPicker from './ComposeEmbedPicker.svelte';
   import EmojiPicker, { type EmojiPick } from './EmojiPicker.svelte';
   import GifPicker from './GifPicker.svelte';
   import {
@@ -24,6 +27,10 @@
     showEmoji?: boolean;
     showGif?: boolean;
     showBible?: boolean;
+    showEmbed?: boolean;
+    /** Reply / thread events offered first when the embed search is blank. */
+    embedCandidates?: NostrEvent[];
+    embedIsReply?: boolean;
     /** When false, uploads and GIF picks stay in imeta and are not written into the caption. */
     insertMediaUrls?: boolean;
     accept?: string;
@@ -46,6 +53,9 @@
     showEmoji = true,
     showGif = true,
     showBible = true,
+    showEmbed = true,
+    embedCandidates = [],
+    embedIsReply = false,
     insertMediaUrls = true,
     accept = 'image/*,video/*,audio/*',
     uploading = $bindable(false),
@@ -63,6 +73,7 @@
   let emojiOpen = $state(false);
   let gifOpen = $state(false);
   let bibleOpen = $state(false);
+  let embedOpen = $state(false);
   let localUploading = $state(false);
 
   const busy = $derived(disabled || uploading || localUploading);
@@ -126,6 +137,10 @@
 
   function onBibleInsert(hit: BibleSearchHit): void {
     mutateContent((prev) => appendBibleNaddrs(prev, hit.naddrs));
+  }
+
+  function onEmbedInsert(event: NostrEvent): void {
+    mutateContent((prev) => appendEmbedReference(prev, event));
   }
 
   async function onFilePicked(ev: Event & { currentTarget: HTMLInputElement }): Promise<void> {
@@ -214,6 +229,18 @@
       <span class="compose-media-gif-label">DRB</span>
     </button>
   {/if}
+  {#if showEmbed}
+    <button
+      class="btn btn-icon compose-media-btn"
+      type="button"
+      title="Embed an event"
+      aria-label="Embed an event"
+      disabled={busy}
+      onclick={() => (embedOpen = true)}
+    >
+      <span class="compose-media-gif-label">Embed</span>
+    </button>
+  {/if}
   {#if showUpload}
     <label
       class="btn btn-icon compose-media-btn compose-upload-btn"
@@ -257,6 +284,14 @@
 {/if}
 {#if showBible}
   <BiblePicker bind:open={bibleOpen} onInsert={onBibleInsert} />
+{/if}
+{#if showEmbed}
+  <ComposeEmbedPicker
+    bind:open={embedOpen}
+    candidates={embedCandidates}
+    isReply={embedIsReply}
+    onInsert={onEmbedInsert}
+  />
 {/if}
 
 <style>
