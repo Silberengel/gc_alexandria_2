@@ -18,6 +18,11 @@ export type AuthorScopeContext = {
 /** Default audience filter for search / wiki listings. */
 export const DEFAULT_AUTHOR_RESULT_SCOPE: AuthorResultScope = 'trusted';
 
+/** When the Settings Trust filter is off, listings start on All so every hit stays visible. */
+export function defaultAuthorResultScope(trustEnabled: boolean): AuthorResultScope {
+  return trustEnabled ? DEFAULT_AUTHOR_RESULT_SCOPE : 'all';
+}
+
 export function parseAuthorResultScope(raw: string | null | undefined): AuthorResultScope {
   const v = (raw ?? '').trim().toLowerCase();
   if (!v) return DEFAULT_AUTHOR_RESULT_SCOPE;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Event } from 'nostr-tools';
 import {
+  defaultAuthorResultScope,
   filterEventsByAuthorScope,
   meetsMinimumTrustedRank,
   parseAuthorResultScope
@@ -37,6 +38,11 @@ describe('result-scope', () => {
     expect(parseAuthorResultScope('me')).toBe('mine');
     expect(parseAuthorResultScope('follows')).toBe('follows');
     expect(parseAuthorResultScope('trusted')).toBe('trusted');
+  });
+
+  it('defaultAuthorResultScope starts on All when the Trust filter is off', () => {
+    expect(defaultAuthorResultScope(true)).toBe('trusted');
+    expect(defaultAuthorResultScope(false)).toBe('all');
   });
 
   it('meetsMinimumTrustedRank requires known rank at/above cutoff', () => {

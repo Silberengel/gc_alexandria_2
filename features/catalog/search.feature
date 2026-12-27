@@ -25,6 +25,7 @@ Feature: Search
     And when a free-text query is present, events whose body contains that phrase rank above other hits (before kind tier)
     And when GrapeRank scores are available, search ranks by section boost, then author GrapeRank, then newest created_at
     And when the Trust filter is on and scores hydrated, authors below the GrapeRank minimum are hidden (self and follows never; unknown-rank follows-of-follows soft-pass)
+    And All, or Reveal events from untrusted npubs, shows those hidden hits from the same results (advanced search and bookshelves already list everyone)
 
   Scenario: Landing search goes to /search
     When I submit a query from the landing global search bar

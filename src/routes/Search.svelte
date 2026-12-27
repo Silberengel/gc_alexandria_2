@@ -48,6 +48,7 @@
   } from '$lib/search-refine';
   import {
     DEFAULT_AUTHOR_RESULT_SCOPE,
+    defaultAuthorResultScope,
     filterEventsByAuthorScope,
     type AuthorResultScope
   } from '$lib/result-scope';
@@ -120,7 +121,8 @@
       Boolean(refineSinceDate) ||
       Boolean(refineUntilDate) ||
       refineSort !== 'best' ||
-      resultScope !== DEFAULT_AUTHOR_RESULT_SCOPE ||
+      resultScope !==
+        (bookshelfSlug ? 'all' : defaultAuthorResultScope($trust.enabled)) ||
       events.length > 0 ||
       loading
   );
@@ -128,7 +130,7 @@
   function clearSearchEverything(): void {
     pageFilter = '';
     resetRefine();
-    resultScope = DEFAULT_AUTHOR_RESULT_SCOPE;
+    resultScope = defaultAuthorResultScope($trust.enabled);
     page = 1;
     events = [];
     loading = false;
@@ -224,7 +226,8 @@
     const bookshelfParam = (params.get('bookshelf') ?? '').trim();
     // Advanced dumps and curated bookshelves: show members as listed — Grapevine
     // "trusted" would hide a whole shelf when the curator has no known rank.
-    resultScope = adv || bookshelfParam ? 'all' : DEFAULT_AUTHOR_RESULT_SCOPE;
+    resultScope =
+      adv || bookshelfParam ? 'all' : defaultAuthorResultScope($trust.enabled);
     resetRefine();
     const q = params.get('q') ?? '';
     const subject = params.get('subject') ?? '';
@@ -351,10 +354,25 @@
   }
 
   $effect(() => {
-    if (resultScope === 'mine' && !showMineScope) resultScope = DEFAULT_AUTHOR_RESULT_SCOPE;
-    else if (resultScope === 'follows' && !showFollowsScope) {
-      resultScope = DEFAULT_AUTHOR_RESULT_SCOPE;
+    if (resultScope === 'mine' && !showMineScope) {
+      resultScope = defaultAuthorResultScope($trust.enabled);
+    } else if (resultScope === 'follows' && !showFollowsScope) {
+      resultScope = defaultAuthorResultScope($trust.enabled);
     }
+  });
+
+  let trustScopeApplied = $state<boolean | null>(null);
+  $effect(() => {
+    const on = $trust.enabled;
+    if (trustScopeApplied === on) return;
+    const first = trustScopeApplied === null;
+    trustScopeApplied = on;
+    if (first) return;
+    if (advancedReq || bookshelfSlug) {
+      resultScope = 'all';
+      return;
+    }
+    resultScope = defaultAuthorResultScope(on);
   });
 
   $effect(() => {
@@ -576,7 +594,7 @@
         untilDate={refineUntilDate}
         sort={refineSort}
         {resultScope}
-        defaultResultScope={bookshelfSlug ? 'all' : DEFAULT_AUTHOR_RESULT_SCOPE}
+        defaultResultScope={bookshelfSlug ? 'all' : defaultAuthorResultScope($trust.enabled)}
         {showMineScope}
         {showFollowsScope}
         {showTrustedScope}
@@ -589,7 +607,7 @@
         onClear={() => {
           resetRefine();
           // Bookshelves default to "all" so Clear does not re-hide the shelf.
-          setResultScope(bookshelfSlug ? 'all' : DEFAULT_AUTHOR_RESULT_SCOPE);
+          setResultScope(bookshelfSlug ? 'all' : defaultAuthorResultScope($trust.enabled));
         }}
       />
     </div>

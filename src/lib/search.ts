@@ -26,11 +26,7 @@ import {
   defaultAdvancedSearchRelays,
   type AdvancedSearchRequest
 } from './advanced-search';
-import {
-  shouldHideEventByGrapevine,
-  type GrapevineTrustContext
-} from './grapevine-rank';
-import { hasKnownRank } from './nip85-trusted-assertions';
+import { type GrapevineTrustContext } from './grapevine-rank';
 import { parseEventCoordinate } from './library-scope';
 import { hexPubkey, npubFromInput, preferRicherEvent, publicationSectionCount, sortSearchResults } from './metadata';
 import { followPubkeysFromMetadata, muteState } from './mute';
@@ -222,14 +218,10 @@ async function finishWithGrapevine(
   }
   const ctx = grapevineContext();
   const sortOpts = { exactD: opts?.exactD, query: opts?.query };
-  let events = rankEvents(visible, ctx, sortOpts);
-  // Deny-by-default only when at least one author score hydrated — otherwise a
-  // dead scores relay would wipe Mercury / cache hits for anonymous visitors.
-  const anyKnown = authors.some((pk) => hasKnownRank(trustedAssertions.getScore(pk)));
-  if (ctx.trustFilterEnabled && anyKnown) {
-    events = events.filter((e) => !shouldHideEventByGrapevine(e, ctx));
-  }
-  events = composeSearchResults(events.slice(0, 100), opts?.pins ?? [], sortOpts).slice(0, 100);
+  // Rank by GrapeRank, but keep every hit. Search, wiki, and catalog listings
+  // hide untrusted authors in the view (All / Reveal still shows them).
+  const ranked = rankEvents(visible, ctx, sortOpts);
+  const events = composeSearchResults(ranked.slice(0, 100), opts?.pins ?? [], sortOpts).slice(0, 100);
   rememberEvents(events);
   void cachePutSearchSnapshot(key, events, session.getPubkey());
   void cachePutMany(events);
