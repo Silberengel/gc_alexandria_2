@@ -17,6 +17,7 @@
   import { fetchRepostsForId, myRepostOf, repostDraft } from '$lib/repost';
   import { deletionDraft } from '$lib/drafts';
   import { rememberDeletedTarget } from '$lib/deletions';
+  import { deleteOwnPublicationTree } from '$lib/publication-delete';
   import { bumpBoostPaint } from '$lib/local-boosts';
   import { cacheDeleteEvent } from '$lib/nostr/cache';
   import { rememberEvents } from '$lib/nostr/event-memory';
@@ -173,12 +174,14 @@
   const showCreateRedirect = $derived(isWikiOrSpecKind(event.kind));
   /** Own events (except kind-5 itself) can be NIP-09 deleted. */
   const showDeleteEvent = $derived(isOwnEvent && event.kind !== KIND.DELETION);
+  const showDeletePublication = $derived(showDeleteEvent && event.kind === KIND.PUBLICATION);
   const eventIdKey = $derived(event.id?.trim().toLowerCase() ?? '');
   const isTranslated = $derived(!!eventIdKey && !!$eventTranslations[eventIdKey]);
   const translatePending = $derived(!!eventIdKey && !!$eventTranslationPending[eventIdKey]);
   const canTranslate = $derived(!!eventIdKey && !!translatableBody(event).trim());
   let deferPending = $state(false);
   let deletePending = $state(false);
+  let deleteTreePending = $state(false);
   let folderPickerOpen = $state(false);
   let folderPickerLoading = $state(false);
   let folderPickerBusy = $state<string | null>(null);
@@ -569,6 +572,39 @@
       timer = window.setTimeout(() => close(), 900);
     } finally {
       deletePending = false;
+    }
+  }
+
+  async function deleteEntirePublication(): Promise<void> {
+    if (deleteTreePending || !showDeletePublication) return;
+    if (!$session.pubkey) {
+      close();
+      openLoginDialog();
+      return;
+    }
+    if (
+      !window.confirm(
+        'Delete this publication and every chapter and subsection you authored? This cannot be undone.'
+      )
+    ) {
+      return;
+    }
+    deleteTreePending = true;
+    try {
+      const result = await deleteOwnPublicationTree(event, $session.pubkey, {
+        onProgress: (message) => showNotice(message, true)
+      });
+      if (!result.ok) {
+        showNotice(result.error ?? 'The publication could not be deleted.');
+        return;
+      }
+      showNotice(
+        `Deleted ${result.deleted} publication event${result.deleted === 1 ? '' : 's'}.`,
+        true
+      );
+      close();
+    } finally {
+      deleteTreePending = false;
     }
   }
 
@@ -1100,6 +1136,23 @@
             }}
           >
             {deletePending ? 'Deleting…' : 'Delete this event'}
+          </button>
+        </li>
+      {/if}
+      {#if showDeletePublication}
+        <li role="none">
+          <button
+            class="menu-item"
+            type="button"
+            role="menuitem"
+            disabled={deleteTreePending}
+            onclick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              void deleteEntirePublication();
+            }}
+          >
+            {deleteTreePending ? 'Deleting publication…' : 'Delete entire publication'}
           </button>
         </li>
       {/if}

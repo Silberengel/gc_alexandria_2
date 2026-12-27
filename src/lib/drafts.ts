@@ -35,19 +35,32 @@ export function publicationLabelDraft(
 }
 
 export function deletionDraft(target: Event): { kind: number; content: string; tags: string[][] } {
-  const values: Record<string, string> = {
-    e: target.id.toLowerCase(),
-    k: String(target.kind)
-  };
-  // NIP-09: also tag the addressable coordinate so clients can hide the whole replaceable series.
-  if (target.kind >= 30_000 && target.kind < 40_000) {
-    values.a = eventAddress(target);
+  return deletionDraftMany([target]);
+}
+
+/** One NIP-09 request covering every listed event (e + a for addressable kinds). */
+export function deletionDraftMany(targets: Event[]): { kind: number; content: string; tags: string[][] } {
+  const tags: string[][] = [];
+  const kinds = new Set<string>();
+  const seenE = new Set<string>();
+  const seenA = new Set<string>();
+  for (const target of targets) {
+    const id = target.id.toLowerCase();
+    if (!seenE.has(id)) {
+      seenE.add(id);
+      tags.push(['e', id]);
+    }
+    if (target.kind >= 30_000 && target.kind < 40_000) {
+      const addr = eventAddress(target);
+      if (addr && !seenA.has(addr)) {
+        seenA.add(addr);
+        tags.push(['a', addr]);
+      }
+    }
+    kinds.add(String(target.kind));
   }
-  return buildComposePartial({
-    kind: KIND.DELETION,
-    content: '',
-    values
-  });
+  for (const kind of kinds) tags.push(['k', kind]);
+  return { kind: KIND.DELETION, content: '', tags };
 }
 
 export function commentDraft(
