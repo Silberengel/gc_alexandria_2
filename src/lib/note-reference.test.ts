@@ -3,7 +3,13 @@ import type { Event } from 'nostr-tools';
 import { KIND } from './constants';
 import { isKind1Quote } from './comments';
 import { eventKindDescription, eventKindLabelLine } from './kind-label';
-import { noteReferencePreviewText, noteReferenceSpec } from './note-reference';
+import {
+  noteReferenceCoversEvent,
+  noteReferenceCoversPointer,
+  noteReferenceCoversRef,
+  noteReferencePreviewText,
+  noteReferenceSpec
+} from './note-reference';
 
 function ev(partial: Partial<Event> & Pick<Event, 'kind'>): Event {
   return {
@@ -81,6 +87,29 @@ describe('noteReferenceSpec', () => {
       ]
     });
     expect(noteReferenceSpec(reply)?.kind).toBe('reply');
+  });
+
+  it('treats the quoted note as already shown by the Quote of blurb', () => {
+    const quoted = '3'.repeat(64);
+    const quote = ev({
+      kind: KIND.TEXT_NOTE,
+      tags: [['q', quoted]]
+    });
+    const spec = noteReferenceSpec(quote);
+    const hit = ev({ id: quoted, kind: KIND.TEXT_NOTE });
+    const other = ev({ id: '9'.repeat(64), kind: KIND.TEXT_NOTE });
+    expect(noteReferenceCoversEvent(spec, hit)).toBe(true);
+    expect(noteReferenceCoversEvent(spec, other)).toBe(false);
+    expect(noteReferenceCoversPointer(spec, { kind: 'id', id: quoted })).toBe(true);
+    expect(
+      noteReferenceCoversRef(spec, {
+        type: 'ref',
+        kind: 'nevent',
+        raw: 'nevent1…',
+        bech32: 'nevent1…',
+        id: quoted
+      })
+    ).toBe(true);
   });
 
   it('previews the first non-blank content line', () => {

@@ -38,6 +38,7 @@
   import { classifyMediaUrl } from '$lib/media';
   import { isAllowedMediaUrl } from '$lib/markup';
   import { openMediaViewer } from '$lib/stores/media-viewer';
+  import { noteReferenceCoversEvent, noteReferenceCoversRef, noteReferenceSpec } from '$lib/note-reference';
 
   /** Kinds that need a full card (player, gallery, …) instead of a one-line blurb. */
   function useRichEmbedCard(event: Event): boolean {
@@ -76,6 +77,16 @@
     maxLines,
     showEmbeds = true
   }: Props = $props();
+
+  const referenceSpec = $derived(event ? noteReferenceSpec(event) : null);
+
+  function blurbCoversRef(seg: ContentSegment | undefined): boolean {
+    return !!seg && seg.type === 'ref' && noteReferenceCoversRef(referenceSpec, seg);
+  }
+
+  function blurbCoversHit(hit: Event | null | undefined): boolean {
+    return !!hit && noteReferenceCoversEvent(referenceSpec, hit);
+  }
 
   let expanded = $state(false);
   let segments = $state<ContentSegment[]>([]);
@@ -385,6 +396,7 @@
         await Promise.all(
           segs.map(async (seg, i) => {
             if (seg.type !== 'ref') return;
+            if (ev && noteReferenceCoversRef(noteReferenceSpec(ev), seg)) return;
             const cacheKey =
               seg.kind === 'naddr' && seg.naddr
                 ? `a:${seg.naddr.kind}:${seg.naddr.pubkey}:${seg.naddr.identifier}`
@@ -507,6 +519,8 @@
         {:else}
           <code>{seg.raw}</code>
         {/if}
+      {:else if blurbCoversRef(seg) || blurbCoversHit(resolved[i])}
+        <!-- Quote of / Reply to already shows this note. -->
       {:else if seg?.type === 'ref' && showEmbeds && resolved[i]}
         <div class="nrt-embed" class:nrt-embed-card={useRichEmbedCard(resolved[i]!)}>
           {#if useRichEmbedCard(resolved[i]!)}

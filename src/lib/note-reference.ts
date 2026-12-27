@@ -2,6 +2,10 @@ import type { Event } from 'nostr-tools';
 import { commentParentId, isKind1Quote, isKind1Reply } from './comments';
 import { KIND } from './constants';
 import { parseAddress } from './library-scope';
+import { eventAddress } from './nostr/verify';
+import { coordinatesOverlap } from './publication-coordinate';
+import type { EmbedPointer } from './event-embeds';
+import type { RefSegment } from './nostr-refs';
 
 const HEX_ID = /^[0-9a-f]{64}$/i;
 
@@ -135,6 +139,32 @@ export function noteReferenceSpec(event: Event): NoteRefSpec | null {
     return quoteSpec(event);
   }
   return null;
+}
+
+/** True when this embed is the same note the Reply to / Quote of blurb already shows. */
+export function noteReferenceCoversEvent(spec: NoteRefSpec | null, hit: Event): boolean {
+  if (!spec || spec.type === 'http') return false;
+  if (spec.type === 'id') return hit.id.toLowerCase() === spec.id;
+  return coordinatesOverlap(eventAddress(hit), spec.coordinate);
+}
+
+export function noteReferenceCoversPointer(
+  spec: NoteRefSpec | null,
+  pointer: EmbedPointer
+): boolean {
+  if (!spec || spec.type === 'http') return false;
+  if (spec.type === 'id') return pointer.kind === 'id' && pointer.id === spec.id;
+  return pointer.kind === 'addr' && coordinatesOverlap(pointer.addr, spec.coordinate);
+}
+
+export function noteReferenceCoversRef(spec: NoteRefSpec | null, seg: RefSegment): boolean {
+  if (!spec || spec.type === 'http') return false;
+  if (spec.type === 'id') {
+    return (seg.kind === 'note' || seg.kind === 'nevent') && seg.id?.toLowerCase() === spec.id;
+  }
+  if (seg.kind !== 'naddr' || !seg.naddr) return false;
+  const coord = `${seg.naddr.kind}:${seg.naddr.pubkey.toLowerCase()}:${seg.naddr.identifier}`;
+  return coordinatesOverlap(coord, spec.coordinate);
 }
 
 /** One-line preview for a resolved parent/quoted event. */

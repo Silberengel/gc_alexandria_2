@@ -25,6 +25,7 @@ Feature: Comments, threads, and ratings
     When I open that edition's Comments section
     Then I see the kind 1111 / kind 1 thread
     And Quotes lists those q-tag notes under their own section heading, styled like Comments (not nested as replies)
+    And a Quote of or Reply to blurb is enough: the same quoted or parent note is not also rendered as an embed card on that row
     And Other responses use the same thread-row layout as Comments
     And those 9802 highlights are marked inline in the edition/section body, not listed under Comments
     And those lookups use the social stack plus document relays and, when signed in, my inbox and outbox

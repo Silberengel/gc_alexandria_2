@@ -69,7 +69,12 @@
   import TipReceiptCard from './TipReceiptCard.svelte';
   import EventReferenceBlurb from './EventReferenceBlurb.svelte';
   import BiblePassageCard from './BiblePassageCard.svelte';
-  import { noteReferenceSpec } from '$lib/note-reference';
+  import {
+    noteReferenceCoversEvent,
+    noteReferenceCoversPointer,
+    noteReferenceCoversRef,
+    noteReferenceSpec
+  } from '$lib/note-reference';
   import { isMoneroTipEvent, parseZap } from '$lib/zaps';
   import { eventTranslations } from '$lib/event-translation';
   import {
@@ -274,9 +279,18 @@
   const usePlaintextRich = $derived(
     markupFormat === 'plaintext' && !isHighlightEvent && quotes.length === 0
   );
-  const showReferenceBlurb = $derived(
-    !!displayEvent && !isHighlightEvent && !!noteReferenceSpec(displayEvent)
+  const referenceSpec = $derived(
+    displayEvent && !isHighlightEvent ? noteReferenceSpec(displayEvent) : null
   );
+  const showReferenceBlurb = $derived(!!referenceSpec);
+
+  function blurbCoversHit(hit: Event | null | undefined): boolean {
+    return !!hit && noteReferenceCoversEvent(referenceSpec, hit);
+  }
+
+  function blurbCoversSegment(seg: ContentSegment | RenderSegment | undefined): boolean {
+    return !!seg && seg.type === 'ref' && noteReferenceCoversRef(referenceSpec, seg);
+  }
   let highlightHtml = $state('');
   /** Kind 7/17 custom emoji reactions — paint the tagged face, not clipped alt text. */
   const reactionFace = $derived(event ? resolveReactionEmoji(event) : null);
@@ -390,6 +404,7 @@
     const haveAddr = new Set(already.map((e) => eventAddress(e)));
     const extra: Event[] = [];
     for (const pointer of embedPointersFromTags(ev)) {
+      if (noteReferenceCoversPointer(noteReferenceSpec(ev), pointer)) continue;
       const hit = await resolveEmbedPointer(pointer);
       if (!hit) continue;
       if (haveId.has(hit.id.toLowerCase())) continue;
@@ -474,6 +489,7 @@
             if (seg.type !== 'ref') return;
             // Nostrdown inline links skip fetch; NKBIP-03 citation macros still need the event.
             if (isInlineLabeledRef(seg) && !seg.citationMode) return;
+            if (ev && !seg.citationMode && noteReferenceCoversRef(noteReferenceSpec(ev), seg)) return;
             found[i] = await fetchRef(seg);
           })
         );
@@ -501,6 +517,7 @@
           next[i] = seg;
           if (!embeds) return;
           if (isInlineLabeledRef(seg) && !seg.citationMode) return;
+          if (ev && !seg.citationMode && noteReferenceCoversRef(noteReferenceSpec(ev), seg)) return;
           found[i] = await fetchRef(seg);
         })
       );
@@ -754,6 +771,8 @@
         {/if}
       {:else if isInlineLabeledRef(segments[block.index]!)}
         {@html inlineNostrRefHtml(segments[block.index] as RefSegment)}
+      {:else if blurbCoversSegment(segments[block.index]) || blurbCoversHit(resolved[block.index])}
+        <!-- Quote of / Reply to already shows this note. -->
       {:else if !showEmbeds}
         <!-- Caller asked to omit embedded event cards. -->
       {:else if embedDepth > 1}
@@ -811,7 +830,9 @@
       </section>
     {/if}
     {#each extraEmbeds as hit (hit.id)}
-      {@render embedCard(hit)}
+      {#if !blurbCoversHit(hit)}
+        {@render embedCard(hit)}
+      {/if}
     {/each}
   {/if}
   {#if bookmarkUrl}
