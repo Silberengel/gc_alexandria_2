@@ -468,13 +468,13 @@
   <section class="settings-panel">
     <header class="settings-panel-head">
       <h2>Trust filter</h2>
-      <p class="muted">GrapeRank from Brainstorm (NIP-85) for search ranking and spam filtering.</p>
+      <p class="muted">GrapeRank from Brainstorm (NIP-85) for search ranking and spam filtering on every feed.</p>
     </header>
 
     <label class="settings-toggle" class:settings-toggle-on={$trust.enabled}>
       <span class="settings-toggle-text">
         <span class="settings-toggle-title">Prefer trusted authors</span>
-        <span class="muted">Hide authors below the minimum GrapeRank</span>
+        <span class="muted">Hide authors below the minimum GrapeRank on feeds, notifications, and comments</span>
       </span>
       <input
         type="checkbox"

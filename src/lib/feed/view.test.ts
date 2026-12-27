@@ -43,6 +43,68 @@ describe('applyFeedView', () => {
     });
     expect(view.map((e) => e.id[0])).toEqual(['1']);
   });
+
+  it('hides low-rank authors when trust scores are ready', () => {
+    const muted = emptyMuteState();
+    const trusted = ev({ id: '1', pubkey: 'a'.repeat(64), content: 'ok' });
+    const spam = ev({ id: '2', pubkey: 'b'.repeat(64), content: 'spam' });
+    const view = applyFeedView([trusted, spam], {
+      sinceUnix: null,
+      kind: null,
+      q: '',
+      muted,
+      author: null,
+      trust: {
+        trustFilterEnabled: true,
+        rankCutoff: 10,
+        getScore: (pk) =>
+          pk === trusted.pubkey
+            ? { subjectPubkey: pk, rank: 40, hops: 1, followers: 1, pagerank: 1 }
+            : { subjectPubkey: pk, rank: 1, hops: 9, followers: 0, pagerank: 0 }
+      },
+      trustScoresReady: true
+    });
+    expect(view.map((e) => e.id[0])).toEqual(['1']);
+  });
+
+  it('leaves authors visible until trust scores are ready', () => {
+    const muted = emptyMuteState();
+    const spam = ev({ id: '2', pubkey: 'b'.repeat(64), content: 'spam' });
+    const view = applyFeedView([spam], {
+      sinceUnix: null,
+      kind: null,
+      q: '',
+      muted,
+      author: null,
+      trust: {
+        trustFilterEnabled: true,
+        rankCutoff: 10,
+        getScore: () => null
+      },
+      trustScoresReady: false
+    });
+    expect(view).toHaveLength(1);
+  });
+
+  it('does not apply trust on an author-scoped view', () => {
+    const muted = emptyMuteState();
+    const spamPk = 'b'.repeat(64);
+    const spam = ev({ id: '2', pubkey: spamPk, content: 'spam' });
+    const view = applyFeedView([spam], {
+      sinceUnix: null,
+      kind: null,
+      q: '',
+      muted,
+      author: spamPk,
+      trust: {
+        trustFilterEnabled: true,
+        rankCutoff: 10,
+        getScore: () => ({ subjectPubkey: spamPk, rank: 1, hops: 9, followers: 0, pagerank: 0 })
+      },
+      trustScoresReady: true
+    });
+    expect(view).toHaveLength(1);
+  });
 });
 
 describe('admitPendingVisible', () => {

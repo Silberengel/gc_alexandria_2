@@ -13,6 +13,7 @@ Feature: What we are discussing
     And a comment on a 30041 opens the parent 30040
     And each work appears once, with only its newest comment
     And the landing page shows at most 10 of those comments
+    And when Trust filter is on and scores hydrated, comments from authors below the minimum are hidden (self and follows never; unknown-rank follows-of-follows soft-pass)
 
   Scenario: The feed is titled
     When I open the home page

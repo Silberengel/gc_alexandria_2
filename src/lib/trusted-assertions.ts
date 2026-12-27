@@ -502,6 +502,14 @@ function createTrustedAssertions() {
     return memoryScores.get(key)?.score ?? null;
   }
 
+  /** True when at least one hydrated score has a usable GrapeRank. */
+  function hasKnownScores(): boolean {
+    for (const entry of memoryScores.values()) {
+      if (entry.score?.rank != null && Number.isFinite(entry.score.rank)) return true;
+    }
+    return false;
+  }
+
   // Boot with builtin so anonymous Brainstorm search has an observer immediately.
   applyResolvedProvider(communityFallbackProvider(), 'builtin', GRAPEVINE_FALLBACK_OBSERVER_PUBKEY, {
     persist: false
@@ -515,6 +523,7 @@ function createTrustedAssertions() {
     getProviderState: () => providerState,
     getScoreVersion: () => scoreVersion,
     getScore,
+    hasKnownScores,
     resolveProvider,
     resetForViewer,
     requestScores,

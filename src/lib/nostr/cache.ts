@@ -132,9 +132,9 @@ export async function cachePutLandingSnapshot(snap: LandingSnapshot): Promise<vo
     const body = JSON.stringify({
       viewerPubkey: snap.viewerPubkey === undefined ? null : snap.viewerPubkey,
       publications: snap.publications.slice(0, 50),
-      highlights: snap.highlights.slice(0, 10),
-      comments: snap.comments.slice(0, 10),
-      ratings: (snap.ratings ?? []).slice(0, 10),
+      highlights: snap.highlights.slice(0, 40),
+      comments: snap.comments.slice(0, 40),
+      ratings: (snap.ratings ?? []).slice(0, 40),
       referenced: (snap.referenced ?? []).slice(0, 80),
       shelves: (snap.shelves ?? []).map((s) => ({
         id: s.id,

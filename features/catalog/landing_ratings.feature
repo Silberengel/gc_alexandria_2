@@ -10,6 +10,7 @@ Feature: Landing publication ratings
     And this list reads the social/interaction stack and Mercury when available
     And live hits merge Mercury, relay, and client-cache ratings
     And the landing page shows at most 10 ratings
+    And when Trust filter is on and scores hydrated, ratings from authors below the minimum are hidden (self and follows never; unknown-rank follows-of-follows soft-pass)
     And ratings sit below the publication shelves and above Highlights / What we are discussing
 
   Scenario: One newest rating per edition

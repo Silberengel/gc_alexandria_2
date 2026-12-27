@@ -29,7 +29,16 @@
   import { cacheFindByAddress } from '$lib/nostr/cache';
   import { warmAddress, warmNavEvent } from '$lib/nav-warm';
   import { skipNextNavTrack } from '$lib/nav-history';
-  import { muteState, filterMuted } from '$lib/mute';
+  import { muteState, filterMuted, followPubkeysFromMetadata } from '$lib/mute';
+  import { trust } from '$lib/stores/trust';
+  import { trustedAssertions } from '$lib/trusted-assertions';
+  import { ensureFollowsOfFollows } from '$lib/follows-of-follows';
+  import {
+    currentFeedTrustContext,
+    feedAuthorPubkeys,
+    feedTrustScoresReady,
+    filterEventsByFeedTrust
+  } from '$lib/feed/trust';
   import { createPageFindController, filterPageEvents } from '$lib/page-filter';
   import {
     emptyWorkResponses,
@@ -332,7 +341,71 @@
   function isArticleKind(kind: number): boolean {
     return kind === KIND.WIKI || kind === KIND.SPEC || kind === KIND.LONG_FORM;
   }
-  const mutedHighlights = $derived(filterMuted(responses.highlights, $muteState));
+  let trustScoreTick = $state(0);
+  let trustFofTick = $state(0);
+  const wikiTrustPool = $derived([
+    ...responses.thread,
+    ...responses.highlights,
+    ...(responses.quotes ?? []),
+    ...(responses.other ?? [])
+  ]);
+  const feedTrustCtx = $derived.by(() => {
+    void trustScoreTick;
+    void trustFofTick;
+    void $trust;
+    void $session.pubkey;
+    return currentFeedTrustContext();
+  });
+  const feedTrustReady = $derived.by(() => {
+    void trustScoreTick;
+    return feedTrustScoresReady(wikiTrustPool, feedTrustCtx);
+  });
+  $effect(() => {
+    return trustedAssertions.subscribe(() => {
+      trustScoreTick = trustedAssertions.getScoreVersion();
+    });
+  });
+  $effect(() => {
+    if (!$trust.enabled) return;
+    const authors = feedAuthorPubkeys(wikiTrustPool);
+    if (!authors.length) return;
+    const viewer = $session.pubkey;
+    let cancelled = false;
+    void trustedAssertions
+      .resolveProvider(viewer)
+      .then(() => trustedAssertions.requestScoresAndWait(authors))
+      .then(() => {
+        if (!cancelled) trustScoreTick = trustedAssertions.getScoreVersion();
+      })
+      .catch(() => {
+        /* scores optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+  $effect(() => {
+    if (!$trust.enabled) return;
+    const viewer = $session.pubkey;
+    let cancelled = false;
+    void ensureFollowsOfFollows(viewer, followPubkeysFromMetadata(session.getMetadata()))
+      .then(() => {
+        if (!cancelled) trustFofTick += 1;
+      })
+      .catch(() => {
+        /* FoF optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+  const mutedHighlights = $derived(
+    filterEventsByFeedTrust(
+      filterMuted(responses.highlights, $muteState),
+      feedTrustCtx,
+      feedTrustReady
+    )
+  );
   const wikiInkChips = $derived(inkMarginChipsFromEvents(responses.thread));
   const bodyHighlights = $derived(
     event

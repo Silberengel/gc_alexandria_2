@@ -27,7 +27,16 @@
   import { session } from '$lib/stores/session';
   import { listingDensity } from '$lib/stores/listing-density';
   import { get } from 'svelte/store';
-  import { muteState, filterMuted } from '$lib/mute';
+  import { muteState, filterMuted, followPubkeysFromMetadata } from '$lib/mute';
+  import { trust } from '$lib/stores/trust';
+  import { trustedAssertions } from '$lib/trusted-assertions';
+  import { ensureFollowsOfFollows } from '$lib/follows-of-follows';
+  import {
+    currentFeedTrustContext,
+    feedAuthorPubkeys,
+    feedTrustScoresReady,
+    filterEventsByFeedTrust
+  } from '$lib/feed/trust';
   import { deletionRevision, isAddressDeleted } from '$lib/deletions';
   import { rememberEvents } from '$lib/nostr/event-memory';
   import {
@@ -279,15 +288,71 @@
    * Rows without a resolved work still show excerpt/title; links hydrate when
    * `referenced` arrives (LandingRefRow already falls back to a plain span).
    */
+  let trustScoreTick = $state(0);
+  let trustFofTick = $state(0);
+  const landingTrustPool = $derived([...highlights, ...comments, ...ratings]);
+  const feedTrustCtx = $derived.by(() => {
+    void trustScoreTick;
+    void trustFofTick;
+    void $trust;
+    void $session.pubkey;
+    return currentFeedTrustContext();
+  });
+  const feedTrustReady = $derived.by(() => {
+    void trustScoreTick;
+    return feedTrustScoresReady(landingTrustPool, feedTrustCtx);
+  });
   const visibleHighlights = $derived(
-    filterMuted(highlights, $muteState).slice(0, LANDING_FEED_LIMIT)
+    filterEventsByFeedTrust(filterMuted(highlights, $muteState), feedTrustCtx, feedTrustReady).slice(
+      0,
+      LANDING_FEED_LIMIT
+    )
   );
   const visibleComments = $derived(
-    filterMuted(comments, $muteState).slice(0, LANDING_FEED_LIMIT)
+    filterEventsByFeedTrust(filterMuted(comments, $muteState), feedTrustCtx, feedTrustReady).slice(
+      0,
+      LANDING_FEED_LIMIT
+    )
   );
   const visibleRatings = $derived(
-    filterMuted(ratings, $muteState).slice(0, LANDING_FEED_LIMIT)
+    filterEventsByFeedTrust(filterMuted(ratings, $muteState), feedTrustCtx, feedTrustReady).slice(
+      0,
+      LANDING_FEED_LIMIT
+    )
   );
+
+  $effect(() => {
+    return trustedAssertions.subscribe(() => {
+      trustScoreTick = trustedAssertions.getScoreVersion();
+    });
+  });
+
+  $effect(() => {
+    if (!$trust.enabled) return;
+    const authors = feedAuthorPubkeys(landingTrustPool);
+    if (!authors.length) return;
+    const viewer = $session.pubkey;
+    let cancelled = false;
+    void trustedAssertions
+      .resolveProvider(viewer)
+      .then(() => trustedAssertions.requestScoresAndWait(authors))
+      .then(() => {
+        if (!cancelled) trustScoreTick = trustedAssertions.getScoreVersion();
+      })
+      .catch(() => {
+        /* scores optional */
+      });
+    void ensureFollowsOfFollows(viewer, followPubkeysFromMetadata(session.getMetadata()))
+      .then(() => {
+        if (!cancelled) trustFofTick += 1;
+      })
+      .catch(() => {
+        /* FoF optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
   /** Prefer t-tags on painted shelf covers — Mercury recent pubs often have none. */
   const visibleSubjects = $derived.by(() => {
     const fromShelves = subjectsFromPublications(

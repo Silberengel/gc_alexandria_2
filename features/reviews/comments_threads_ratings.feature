@@ -28,6 +28,7 @@ Feature: Comments, threads, and ratings
     And Other responses use the same thread-row layout as Comments
     And those 9802 highlights are marked inline in the edition/section body, not listed under Comments
     And those lookups use the social stack plus document relays and, when signed in, my inbox and outbox
+    And when Trust filter is on and scores hydrated, comments, quotes, and highlights from authors below the minimum are hidden (self and follows never; unknown-rank follows-of-follows soft-pass)
     When I am reading a section
     Then the bottom of that section has a more menu with highlight, copy pointer, njump.me, jumble.imwald.eu, and comment actions
     And that copy pointer embeds the relay the event was found on when known

@@ -12,7 +12,16 @@
     type ThreadNode,
     type WorkResponses
   } from '$lib/comments';
-  import { muteState, filterMuted } from '$lib/mute';
+  import { muteState, filterMuted, followPubkeysFromMetadata } from '$lib/mute';
+  import { trust } from '$lib/stores/trust';
+  import { trustedAssertions } from '$lib/trusted-assertions';
+  import { ensureFollowsOfFollows } from '$lib/follows-of-follows';
+  import {
+    currentFeedTrustContext,
+    feedAuthorPubkeys,
+    feedTrustScoresReady,
+    filterEventsByFeedTrust
+  } from '$lib/feed/trust';
   import { isInkMarginComment } from '$lib/ink-margin';
   import { session } from '$lib/stores/session';
   import { openLoginDialog } from '$lib/stores/login-ui';
@@ -53,16 +62,76 @@
   let localThread = $state<Event[]>([]);
   let posting = $state(false);
   let asKind1Reply = $state(false);
+  let trustScoreTick = $state(0);
+  let trustFofTick = $state(0);
+
+  const trustPool = $derived([
+    ...responses.thread,
+    ...localThread,
+    ...(responses.quotes ?? []),
+    ...(responses.other ?? []),
+    ...(responses.highlights ?? [])
+  ]);
+  const feedTrustCtx = $derived.by(() => {
+    void trustScoreTick;
+    void trustFofTick;
+    void $trust;
+    void $session.pubkey;
+    return currentFeedTrustContext();
+  });
+  const feedTrustReady = $derived.by(() => {
+    void trustScoreTick;
+    return feedTrustScoresReady(trustPool, feedTrustCtx);
+  });
+
+  function trusted(events: Event[]): Event[] {
+    return filterEventsByFeedTrust(events, feedTrustCtx, feedTrustReady);
+  }
+
+  $effect(() => {
+    return trustedAssertions.subscribe(() => {
+      trustScoreTick = trustedAssertions.getScoreVersion();
+    });
+  });
+
+  $effect(() => {
+    if (!$trust.enabled) return;
+    const authors = feedAuthorPubkeys(trustPool);
+    if (!authors.length) return;
+    const viewer = $session.pubkey;
+    let cancelled = false;
+    void trustedAssertions
+      .resolveProvider(viewer)
+      .then(() => trustedAssertions.requestScoresAndWait(authors))
+      .then(() => {
+        if (!cancelled) trustScoreTick = trustedAssertions.getScoreVersion();
+      })
+      .catch(() => {
+        /* scores optional */
+      });
+    void ensureFollowsOfFollows(viewer, followPubkeysFromMetadata(session.getMetadata()))
+      .then(() => {
+        if (!cancelled) trustFofTick += 1;
+      })
+      .catch(() => {
+        /* FoF optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
 
   // Ink notes render beside the quoted text; keep them out of the reply list.
   const threadEvents = $derived(
-    filterMuted([...responses.thread, ...localThread], $muteState).filter(
-      (event) => !isInkMarginComment(event)
+    trusted(
+      filterMuted([...responses.thread, ...localThread], $muteState).filter(
+        (event) => !isInkMarginComment(event)
+      )
     )
   );
-  const quotes = $derived(filterMuted(responses.quotes ?? [], $muteState));
-  const other = $derived(filterMuted(responses.other ?? [], $muteState));
-  const highlights = $derived(filterMuted(responses.highlights ?? [], $muteState));
+  const quotes = $derived(trusted(filterMuted(responses.quotes ?? [], $muteState)));
+  const other = $derived(trusted(filterMuted(responses.other ?? [], $muteState)));
+  const highlights = $derived(trusted(filterMuted(responses.highlights ?? [], $muteState)));
   const zaps = $derived(responses.zaps ?? []);
   const boosts = $derived(responses.boosts ?? []);
   const bookmarks = $derived(filterMuted(responses.bookmarks ?? [], $muteState));

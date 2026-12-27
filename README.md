@@ -12,7 +12,7 @@ Acceptance tests in [`features/`](features/) are the product contract.
 - **Wiki and specs** — Kind 30818 and 30817, versions, wikilinks, NIP-54 deference
 - **Discussion** — Comments (kind 1111) and ratings
 - **Identity** — Anonymous browse; NIP-07, Amber, bunker, or Pomegranate; profiles and mute lists (kind 10000)
-- **Trust** — GrapeRank (NIP-85) filter in Settings
+- **Trust** — GrapeRank (NIP-85) filter in Settings, on by default for search and every feed
 - **Relays** — Document, wiki, and social stacks in one pool; NIP-42 when signed in
 - **Cache** — Events and covers in the browser HTTP cache and Cache Storage
 - **Appearance** — Antique and Soft Gray, each with dark mode; fonts and text size in `localStorage`

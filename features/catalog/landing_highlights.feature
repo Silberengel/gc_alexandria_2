@@ -14,6 +14,7 @@ Feature: Landing publication highlights
     And the publication title opens that edition at the top
     And View highlight opens the reader focused on that quote (?section=&quote= when section-scoped, else ?quote=)
     And the landing page shows at most 10 of those highlights
+    And when Trust filter is on and scores hydrated, highlights from authors below the minimum are hidden (self and follows never; unknown-rank follows-of-follows soft-pass)
 
   Scenario: One newest highlight per edition
     Given edition G has an older highlight and a newer highlight

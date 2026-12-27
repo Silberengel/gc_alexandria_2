@@ -57,7 +57,16 @@
   } from '$lib/comments';
   import { cropRenderedUrlsInText } from '$lib/crop-url';
   import { resolveReactionEmoji } from '$lib/emoji-content';
-  import { filterMuted, muteState } from '$lib/mute';
+  import { filterMuted, followPubkeysFromMetadata, muteState } from '$lib/mute';
+  import { trust } from '$lib/stores/trust';
+  import { trustedAssertions } from '$lib/trusted-assertions';
+  import { ensureFollowsOfFollows } from '$lib/follows-of-follows';
+  import {
+    currentFeedTrustContext,
+    feedAuthorPubkeys,
+    feedTrustScoresReady,
+    filterEventsByFeedTrust
+  } from '$lib/feed/trust';
   import { deletionRevision } from '$lib/deletions';
   import { liveChatShield } from '$lib/stores/live-chat-shield';
   import { eventPreview } from '$lib/event-preview';
@@ -628,18 +637,35 @@
     if (seconds == null) return null;
     return Math.floor(Date.now() / 1000) - seconds;
   });
+  let trustScoreTick = $state(0);
+  let trustFofTick = $state(0);
+  const feedTrustCtx = $derived.by(() => {
+    void trustScoreTick;
+    void trustFofTick;
+    void $trust;
+    void $session.pubkey;
+    void metadataEvents;
+    return currentFeedTrustContext();
+  });
+  const feedTrustReady = $derived.by(() => {
+    void trustScoreTick;
+    return feedTrustScoresReady([...items, ...pendingNew], feedTrustCtx);
+  });
   const feedViewOpts = $derived.by(() => ({
     sinceUnix: feedSinceUnix,
     kind: feedKindNumber,
     q: feedTextFilter,
     muted: $muteState,
-    author: feedAuthor
+    author: feedAuthor,
+    trust: feedTrustCtx,
+    trustScoresReady: feedTrustReady
   }));
   const feedListFiltered = $derived(
     !feedAuthor &&
       (feedLookback !== 'all' ||
         feedKindNumber != null ||
-        Boolean(feedTextFilter.trim()))
+        Boolean(feedTextFilter.trim()) ||
+        ($trust.enabled && feedTrustReady))
   );
 
   function loadingMessageForTab(tab: FeedTab): string {
@@ -989,7 +1015,13 @@
     };
   });
   const fullPage = $derived(event && libraryKind ? libraryDocumentPath(event) : '');
-  const mutedHighlights = $derived(filterMuted(responses.highlights, $muteState));
+  const mutedHighlights = $derived(
+    filterEventsByFeedTrust(
+      filterMuted(responses.highlights, $muteState),
+      feedTrustCtx,
+      feedTrustReady
+    )
+  );
   const bodyHighlights = $derived(
     event
       ? mergeInkIntoHighlights(
@@ -1427,6 +1459,47 @@
     return session.metadata.subscribe((events) => {
       metadataEvents = events;
     });
+  });
+
+  $effect(() => {
+    return trustedAssertions.subscribe(() => {
+      trustScoreTick = trustedAssertions.getScoreVersion();
+    });
+  });
+
+  $effect(() => {
+    if (!$trust.enabled) return;
+    const authors = feedAuthorPubkeys([
+      ...items,
+      ...pendingNew,
+      ...responses.thread,
+      ...(responses.quotes ?? []),
+      ...(responses.other ?? []),
+      ...(responses.highlights ?? [])
+    ]);
+    if (!authors.length) return;
+    const viewer = $session.pubkey;
+    let cancelled = false;
+    void trustedAssertions
+      .resolveProvider(viewer)
+      .then(() => trustedAssertions.requestScoresAndWait(authors))
+      .then(() => {
+        if (!cancelled) trustScoreTick = trustedAssertions.getScoreVersion();
+      })
+      .catch(() => {
+        /* scores optional */
+      });
+    const follows = followPubkeysFromMetadata(metadataEvents);
+    void ensureFollowsOfFollows(viewer, follows)
+      .then(() => {
+        if (!cancelled) trustFofTick += 1;
+      })
+      .catch(() => {
+        /* FoF optional */
+      });
+    return () => {
+      cancelled = true;
+    };
   });
 
   $effect(() => {

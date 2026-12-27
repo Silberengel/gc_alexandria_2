@@ -210,6 +210,8 @@ function persistLandingSoon(view: LandingView): void {
 }
 
 export const LANDING_FEED_LIMIT = 10;
+/** Keep extra landing rows so the Trust filter can still fill the visible 10. */
+export const LANDING_FEED_CANDIDATE_LIMIT = 40;
 
 /**
  * Warm pub/wiki pool for membership resolve, subjects, and feeds.
@@ -756,7 +758,7 @@ const LANDING_FEED_FILTERS: Filter[] = [
 ];
 
 function landingRatings(...lists: Event[][]): Event[] {
-  return newestRatingPerPublication(mergeEvents(...lists)).slice(0, LANDING_FEED_LIMIT);
+  return newestRatingPerPublication(mergeEvents(...lists)).slice(0, LANDING_FEED_CANDIDATE_LIMIT);
 }
 
 function dedupeRelayUrls(urls: string[]): string[] {
@@ -1406,8 +1408,11 @@ export async function loadCachedLanding(): Promise<LandingView | null> {
     return withSubjects({
       ...snapForViewer,
       viewerPubkey: viewer,
-      highlights: newestHighlightPerAddress(snapForViewer.highlights).slice(0, LANDING_FEED_LIMIT),
-      comments: newestCommentPerWork(snapForViewer.comments).slice(0, LANDING_FEED_LIMIT),
+      highlights: newestHighlightPerAddress(snapForViewer.highlights).slice(
+        0,
+        LANDING_FEED_CANDIDATE_LIMIT
+      ),
+      comments: newestCommentPerWork(snapForViewer.comments).slice(0, LANDING_FEED_CANDIDATE_LIMIT),
       ratings: landingRatings(snapForViewer.ratings ?? []),
       shelves: snapForViewer.shelves ?? [],
       labels: snapForViewer.labels ?? []
@@ -1424,8 +1429,8 @@ export async function loadCachedLanding(): Promise<LandingView | null> {
     return null;
   }
 
-  const highlights = newestHighlightPerAddress(rawHighlights).slice(0, LANDING_FEED_LIMIT);
-  const comments = newestCommentPerWork(rawComments).slice(0, LANDING_FEED_LIMIT);
+  const highlights = newestHighlightPerAddress(rawHighlights).slice(0, LANDING_FEED_CANDIDATE_LIMIT);
+  const comments = newestCommentPerWork(rawComments).slice(0, LANDING_FEED_CANDIDATE_LIMIT);
   const ratings = landingRatings(rawRatings);
   // Never await resolveReferenced here — it contends for relay slots and delayed first paint
   // by minutes on cold IndexedDB. Titles hydrate on the live refresh path.
@@ -1467,10 +1472,10 @@ export async function refreshLanding(
   );
   let comments = newestCommentPerWork(
     cacheOk || cached ? (cached?.comments ?? []) : []
-  ).slice(0, LANDING_FEED_LIMIT);
+  ).slice(0, LANDING_FEED_CANDIDATE_LIMIT);
   let highlights = newestHighlightPerAddress(
     cacheOk || cached ? (cached?.highlights ?? []) : []
-  ).slice(0, LANDING_FEED_LIMIT);
+  ).slice(0, LANDING_FEED_CANDIDATE_LIMIT);
   let ratings = landingRatings(cacheOk || cached ? (cached?.ratings ?? []) : []);
   // Re-collapse cached covers — older snapshots often stored every bible chapter.
   const cachedShelves = (cacheOk ? (cached?.shelves ?? []) : curatedCachedShelves)
@@ -1525,10 +1530,10 @@ export async function refreshLanding(
 
   comments = newestCommentPerWork(
     mergeEvents(feedWs.comments, cacheOk ? (cached?.comments ?? []) : [])
-  ).slice(0, LANDING_FEED_LIMIT);
+  ).slice(0, LANDING_FEED_CANDIDATE_LIMIT);
   highlights = newestHighlightPerAddress(
     mergeEvents(feedWs.highlights, cacheOk ? (cached?.highlights ?? []) : [])
-  ).slice(0, LANDING_FEED_LIMIT);
+  ).slice(0, LANDING_FEED_CANDIDATE_LIMIT);
   ratings = landingRatings(feedWs.ratings, cacheOk ? (cached?.ratings ?? []) : []);
   paint(snapshot());
 
@@ -1610,7 +1615,7 @@ export async function ingestLocalLandingHighlight(
   };
   const highlights = newestHighlightPerAddress(
     mergeEvents([highlight], base.highlights ?? [])
-  ).slice(0, LANDING_FEED_LIMIT);
+  ).slice(0, LANDING_FEED_CANDIDATE_LIMIT);
   const referenced = [...(base.referenced ?? [])];
   if (work?.id) {
     const byId = new Map(referenced.map((e) => [e.id, e]));

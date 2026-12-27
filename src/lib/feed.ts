@@ -73,6 +73,12 @@ export {
 } from './feed/list-store';
 
 export { applyFeedView, applyFeedScope, type FeedViewOpts } from './feed/view';
+export {
+  currentFeedTrustContext,
+  feedAuthorPubkeys,
+  feedTrustScoresReady,
+  filterEventsByFeedTrust
+} from './feed/trust';
 
 export {
   feedFollowAuthors,

@@ -42,7 +42,16 @@
   import { eventTranslations } from '$lib/event-translation';
   import { KIND, NIP32_READ_LABEL } from '$lib/constants';
   import { publicationPath, hasPublicationSection, publicationSectionCount } from '$lib/metadata';
-  import { muteState, filterMuted } from '$lib/mute';
+  import { muteState, filterMuted, followPubkeysFromMetadata } from '$lib/mute';
+  import { trust } from '$lib/stores/trust';
+  import { trustedAssertions } from '$lib/trusted-assertions';
+  import { ensureFollowsOfFollows } from '$lib/follows-of-follows';
+  import {
+    currentFeedTrustContext,
+    feedAuthorPubkeys,
+    feedTrustScoresReady,
+    filterEventsByFeedTrust
+  } from '$lib/feed/trust';
   import { filterDeletedEvents, refreshDeletionsFor } from '$lib/deletions';
   import { createPageFindController, filterPageEvents } from '$lib/page-filter';
   import {
@@ -462,15 +471,75 @@
     ratingPanel?.openReviewEntry();
   }
 
-  const visibleComments = $derived(filterPageEvents(filterMuted(comments, $muteState), pageFilter));
-  const mutedHighlights = $derived(filterMuted(highlights, $muteState));
+  let trustScoreTick = $state(0);
+  let trustFofTick = $state(0);
+  const publicationTrustPool = $derived([...comments, ...highlights, ...workQuotes, ...workOther]);
+  const feedTrustCtx = $derived.by(() => {
+    void trustScoreTick;
+    void trustFofTick;
+    void $trust;
+    void $session.pubkey;
+    return currentFeedTrustContext();
+  });
+  const feedTrustReady = $derived.by(() => {
+    void trustScoreTick;
+    return feedTrustScoresReady(publicationTrustPool, feedTrustCtx);
+  });
+  $effect(() => {
+    return trustedAssertions.subscribe(() => {
+      trustScoreTick = trustedAssertions.getScoreVersion();
+    });
+  });
+  $effect(() => {
+    if (!$trust.enabled) return;
+    const authors = feedAuthorPubkeys(publicationTrustPool);
+    if (!authors.length) return;
+    const viewer = $session.pubkey;
+    let cancelled = false;
+    void trustedAssertions
+      .resolveProvider(viewer)
+      .then(() => trustedAssertions.requestScoresAndWait(authors))
+      .then(() => {
+        if (!cancelled) trustScoreTick = trustedAssertions.getScoreVersion();
+      })
+      .catch(() => {
+        /* scores optional */
+      });
+    void ensureFollowsOfFollows(viewer, followPubkeysFromMetadata(session.getMetadata()))
+      .then(() => {
+        if (!cancelled) trustFofTick += 1;
+      })
+      .catch(() => {
+        /* FoF optional */
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
+  const visibleComments = $derived(
+    filterPageEvents(
+      filterEventsByFeedTrust(filterMuted(comments, $muteState), feedTrustCtx, feedTrustReady),
+      pageFilter
+    )
+  );
+  const mutedHighlights = $derived(
+    filterEventsByFeedTrust(filterMuted(highlights, $muteState), feedTrustCtx, feedTrustReady)
+  );
   const visibleEditions = $derived(filterPageEvents(editions, pageFilter));
   const editionResponses = $derived.by((): WorkResponses => {
     const q = pageFilter.trim().toLowerCase();
     const thread = visibleComments;
-    const quotes = filterMuted(workQuotes, $muteState);
+    const quotes = filterEventsByFeedTrust(
+      filterMuted(workQuotes, $muteState),
+      feedTrustCtx,
+      feedTrustReady
+    );
     const highs = mutedHighlights;
-    const other = filterMuted(workOther, $muteState);
+    const other = filterEventsByFeedTrust(
+      filterMuted(workOther, $muteState),
+      feedTrustCtx,
+      feedTrustReady
+    );
     const zaps = workZaps;
     const boosts = workBoosts;
     const bookmarks = filterMuted(workBookmarks, $muteState);

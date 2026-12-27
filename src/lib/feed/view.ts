@@ -1,7 +1,9 @@
 import type { Event } from 'nostr-tools';
 import { filterDeletedEvents } from '../deletions';
+import type { GrapevineTrustContext } from '../grapevine-rank';
 import { filterMuted, type MuteState } from '../mute';
 import { filterPageEvents } from '../page-filter';
+import { filterEventsByFeedTrust } from './trust';
 
 /** Client-side view filters — never trigger a relay requery. */
 export type FeedViewOpts = {
@@ -12,8 +14,11 @@ export type FeedViewOpts = {
   /** Text search (`?q=`). */
   q: string;
   muted: MuteState;
-  /** When set, only that author's events; since/kind/q are not applied. */
+  /** When set, only that author's events; since/kind/q/trust are not applied. */
   author: string | null;
+  /** GrapeRank gate. Omitted or scores not ready leaves the list unchanged. */
+  trust?: GrapevineTrustContext | null;
+  trustScoresReady?: boolean;
 };
 
 /**
@@ -29,6 +34,9 @@ export function applyFeedView(events: Event[], opts: FeedViewOpts): Event[] {
     )
   );
   if (author) return base;
+  if (opts.trust) {
+    base = filterEventsByFeedTrust(base, opts.trust, opts.trustScoresReady === true);
+  }
   if (opts.sinceUnix != null) {
     base = base.filter((event) => event.created_at >= opts.sinceUnix!);
   }
