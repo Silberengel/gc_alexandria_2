@@ -6,7 +6,7 @@ import {
 } from './kind-compose';
 import { kind0SavePayload } from './compose-kind0';
 import { buildMuteListPayload } from './compose-mute-list';
-import { scrubProseText, scrubTrackingUrlsInText } from './clean-url';
+import { scrubProseText, scrubTrackingUrlsInText, stripTextFragment } from './clean-url';
 import { KIND } from './constants';
 import { withMarkupTag } from './markup';
 import { withClientTag } from './sign';
@@ -74,7 +74,9 @@ function contentEncodingEmpty(kind: number): boolean {
 function scrubComposeValues(values: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [key, raw] of Object.entries(values)) {
-    out[key] = scrubTrackingUrlsInText(String(raw ?? ''));
+    let next = scrubTrackingUrlsInText(String(raw ?? ''));
+    if (key === 'highlight_source' || key === 'source') next = stripTextFragment(next);
+    out[key] = next;
   }
   return out;
 }

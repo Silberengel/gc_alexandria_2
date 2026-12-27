@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { nip19 } from 'nostr-tools';
 import {
   cleanTrackingUrl,
+  stripTextFragment,
   normalizeNostrBech32InText,
   scrubProseText,
   scrubTrackingInEventPartial,
@@ -32,6 +33,18 @@ describe('cleanTrackingUrl', () => {
     expect(
       cleanTrackingUrl('https://gc-alexandria.imwald.eu/#/spec/d/nip-84?utm_source=mail&read=1')
     ).toBe('https://gc-alexandria.imwald.eu/#/spec/d/nip-84?read=1');
+  });
+
+  it('strips a browser text fragment and keeps a heading in front of it', () => {
+    expect(stripTextFragment('https://example.com/page#:~:text=hello')).toBe(
+      'https://example.com/page'
+    );
+    expect(stripTextFragment('https://example.com/page#intro:~:text=hello')).toBe(
+      'https://example.com/page#intro'
+    );
+    expect(stripTextFragment('https://example.com/page#intro')).toBe(
+      'https://example.com/page#intro'
+    );
   });
 
   it('rejects credentials and non-http schemes', () => {

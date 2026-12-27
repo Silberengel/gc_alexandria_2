@@ -305,6 +305,17 @@ describe('buildComposePartial', () => {
     ).toEqual({ ok: true });
   });
 
+  it('drops a browser text fragment from a highlight source URL', () => {
+    const partial = buildComposePartial({
+      kind: 9802,
+      content: 'a quoted line',
+      values: {
+        highlight_source: 'https://example.com/page?utm_source=share#:~:text=quoted'
+      }
+    });
+    expect(partial.tags).toContainEqual(['r', 'https://example.com/page', 'source']);
+  });
+
   it('validates highlights against the scrubbed context that gets built', () => {
     const state = {
       kind: 9802,

@@ -24,6 +24,7 @@ Feature: Highlights
     And it also carries e, k, and p tags for that section, with p marked publisher
     And it may carry a context tag with surrounding text
     And a chapter r or source URL is copied as an r tag marked source, without trackers or a fragment
+    And a Compose highlight source URL drops a browser #:~:text= fragment and keeps a heading in front of it
     And it is not stored with an i-tag as the publication source
     And the quote is marked in the section body immediately after save, with the highlighter avatar
     And I do not need to refresh the page to see that mark

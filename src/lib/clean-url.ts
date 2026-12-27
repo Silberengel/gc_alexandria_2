@@ -136,6 +136,25 @@ export function cleanTrackingUrl(raw: string | undefined | null): string | null 
   return split?.safeHref ?? null;
 }
 
+/**
+ * Drop a browser scroll-to-text fragment (`#:~:text=…`) from an http(s) URL.
+ * A normal `#heading` in front of the directive is kept.
+ */
+export function stripTextFragment(raw: string): string {
+  const trimmed = raw.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return trimmed;
+  const hash = trimmed.indexOf('#');
+  if (hash < 0) return trimmed;
+  const fragment = trimmed.slice(hash + 1);
+  const marker = fragment.indexOf(':~:');
+  if (marker < 0) return trimmed;
+  const directives = fragment.slice(marker + 3);
+  const hasTextDirective = directives.split('&').some((part) => /^text=/i.test(part));
+  if (!hasTextDirective) return trimmed;
+  const kept = fragment.slice(0, marker);
+  return kept ? `${trimmed.slice(0, hash)}#${kept}` : trimmed.slice(0, hash);
+}
+
 type ParamPair = [string, string];
 
 function partitionParams(
