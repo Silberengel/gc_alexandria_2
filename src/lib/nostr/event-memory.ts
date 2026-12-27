@@ -145,6 +145,15 @@ export function memoryEventsByKind(kind: number): Event[] {
   return [...(bySocialKind.get(kind)?.values() ?? [])];
 }
 
+/** Session events matching `pred` (bible verse lookup, tests). */
+export function memoryEventsMatching(pred: (event: Event) => boolean): Event[] {
+  const out: Event[] = [];
+  for (const event of byId.values()) {
+    if (pred(event)) out.push(event);
+  }
+  return out;
+}
+
 export function memoryEventsReferencing(targetId: string): Event[] {
   return [...(byRef.get(targetId.toLowerCase())?.values() ?? [])];
 }

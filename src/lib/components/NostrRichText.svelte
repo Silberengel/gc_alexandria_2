@@ -29,6 +29,8 @@
   import { shouldOgPreview, tidyLinkUrl } from '$lib/og-preview';
   import { urlEmbedsNostrEvent } from '$lib/nostr-entity';
   import { fetchByAddress, fetchById } from '$lib/nostr/fetch';
+  import { groupBibleEmbedBlocks, isBibleVerseEvent } from '$lib/bible-verse';
+  import BiblePassageCard from './BiblePassageCard.svelte';
   import { lruGet, lruSet } from '$lib/compose-lru';
   import { webBookmarkHrefFromD } from '$lib/web-bookmark';
   import WebBookmarkEmbed from './WebBookmarkEmbed.svelte';
@@ -291,6 +293,13 @@
   }
 
   const bodyBlocks = $derived(coalescePlainMentionFlows(segments));
+  const groupedBodyBlocks = $derived(
+    groupBibleEmbedBlocks(bodyBlocks, (block: PlainBodyBlock) => {
+      if (block.type !== 'segment') return null;
+      const hit = resolved[block.index];
+      return hit && isBibleVerseEvent(hit) ? hit : null;
+    })
+  );
 
   function flowHasMention(block: PlainBodyBlock): boolean {
     return block.type === 'flow' && block.parts.some((p) => p.type === 'mention');
@@ -468,8 +477,10 @@
   class:clamped={maxLines != null && !expanded}
   style={maxLines != null && !expanded ? `--nrt-max-lines: ${maxLines}` : undefined}
 >
-  {#each bodyBlocks as block}
-    {#if block.type === 'flow'}
+  {#each groupedBodyBlocks as block}
+    {#if block.type === 'bible'}
+      <BiblePassageCard verses={block.verses} />
+    {:else if block.type === 'flow'}
       {#if flowHasMention(block)}
         <div class="nrt-flow">
           {#each block.parts as part}

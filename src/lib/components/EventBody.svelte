@@ -27,8 +27,10 @@
     splitNostrRefs,
     type RenderSegment,
     type ContentSegment,
-    type RefSegment
+    type RefSegment,
+    type InlineBodyBlock
   } from '$lib/nostr-refs';
+  import { groupBibleEmbedBlocks, isBibleVerseEvent } from '$lib/bible-verse';
   import {
     collectCitationFootnotes,
     collectCitationReferences,
@@ -66,6 +68,7 @@
   import SnoViewer from './SnoViewer.svelte';
   import TipReceiptCard from './TipReceiptCard.svelte';
   import EventReferenceBlurb from './EventReferenceBlurb.svelte';
+  import BiblePassageCard from './BiblePassageCard.svelte';
   import { noteReferenceSpec } from '$lib/note-reference';
   import { isMoneroTipEvent, parseZap } from '$lib/zaps';
   import { eventTranslations } from '$lib/event-translation';
@@ -319,6 +322,14 @@
         seg.type === 'text' ? [{ type: 'html' as const, html: seg.text }] : [seg]
       )
     )
+  );
+
+  const groupedBlocks = $derived(
+    groupBibleEmbedBlocks(blocks, (block: InlineBodyBlock) => {
+      if (block.type !== 'ref') return null;
+      const hit = resolved[block.index];
+      return hit && isBibleVerseEvent(hit) ? hit : null;
+    })
   );
 
   const citationFootnotes = $derived(collectCitationFootnotes(segments, resolved));
@@ -691,8 +702,10 @@
     {#if bodyPending}
       <LoadingHint message={loadingLabel} />
     {/if}
-    {#each blocks as block, i (i)}
-      {#if block.type === 'html'}
+    {#each groupedBlocks as block, i (i)}
+      {#if block.type === 'bible'}
+        <BiblePassageCard verses={block.verses} />
+      {:else if block.type === 'html'}
         {@html block.html}
       {:else if block.type === 'flow'}
         <p class="event-inline">

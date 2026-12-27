@@ -3,7 +3,8 @@
  * Loaded only when the user opens a matching edition — never on boot.
  */
 import type { Event } from 'nostr-tools';
-import { KIND } from '../constants';
+import { KIND, LIBRARY_GC_PUBLISHING_PUBKEY } from '../constants';
+import { DOUAY_EDITION_D } from '../douay-canon';
 import { parseAddress } from '../library-scope';
 import {
   cacheGetPublicationStreamSnapshot,
@@ -96,6 +97,25 @@ function matchSeedTarget(
     }
   }
   return null;
+}
+
+/**
+ * Ingest the bundled Douay shards so compose can resolve DRB citations from memory.
+ * Safe to call when the reader already loaded the edition — the in-flight map coalesces.
+ */
+export async function loadDouayEditionSeeds(
+  opts?: { signal?: AbortSignal }
+): Promise<Event[] | null> {
+  const stub: Event = {
+    id: '',
+    pubkey: LIBRARY_GC_PUBLISHING_PUBKEY,
+    created_at: 0,
+    kind: KIND.PUBLICATION,
+    tags: [['d', DOUAY_EDITION_D]],
+    content: '',
+    sig: ''
+  };
+  return loadSeedsForEdition(stub, opts);
 }
 
 /** True when this edition is covered by /seeds (caller must not relay-warm it). */

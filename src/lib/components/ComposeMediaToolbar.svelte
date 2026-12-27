@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { appendBibleNaddrs } from '$lib/bible-verse';
+  import type { BibleSearchHit } from '$lib/bible-verse-lookup';
+  import BiblePicker from './BiblePicker.svelte';
   import EmojiPicker, { type EmojiPick } from './EmojiPicker.svelte';
   import GifPicker from './GifPicker.svelte';
   import {
@@ -20,6 +23,7 @@
     /** When false, hide emoji / GIF (e.g. kind 0 picture-only). */
     showEmoji?: boolean;
     showGif?: boolean;
+    showBible?: boolean;
     /** When false, uploads and GIF picks stay in imeta and are not written into the caption. */
     insertMediaUrls?: boolean;
     accept?: string;
@@ -41,6 +45,7 @@
     showUpload = true,
     showEmoji = true,
     showGif = true,
+    showBible = true,
     insertMediaUrls = true,
     accept = 'image/*,video/*,audio/*',
     uploading = $bindable(false),
@@ -57,6 +62,7 @@
 
   let emojiOpen = $state(false);
   let gifOpen = $state(false);
+  let bibleOpen = $state(false);
   let localUploading = $state(false);
 
   const busy = $derived(disabled || uploading || localUploading);
@@ -116,6 +122,10 @@
   function onGifPick(item: GifPickerItem): void {
     if (insertMediaUrls) insertText(item.url);
     addImeta(imetaFromGifItem(item));
+  }
+
+  function onBibleInsert(hit: BibleSearchHit): void {
+    mutateContent((prev) => appendBibleNaddrs(prev, hit.naddrs));
   }
 
   async function onFilePicked(ev: Event & { currentTarget: HTMLInputElement }): Promise<void> {
@@ -192,6 +202,18 @@
       <span class="compose-media-gif-label">GIF</span>
     </button>
   {/if}
+  {#if showBible}
+    <button
+      class="btn btn-icon compose-media-btn"
+      type="button"
+      title="Bible verses"
+      aria-label="Bible verses"
+      disabled={busy}
+      onclick={() => (bibleOpen = true)}
+    >
+      <span class="compose-media-gif-label">DRB</span>
+    </button>
+  {/if}
   {#if showUpload}
     <label
       class="btn btn-icon compose-media-btn compose-upload-btn"
@@ -232,6 +254,9 @@
 {/if}
 {#if showGif}
   <GifPicker bind:open={gifOpen} onPick={onGifPick} />
+{/if}
+{#if showBible}
+  <BiblePicker bind:open={bibleOpen} onInsert={onBibleInsert} />
 {/if}
 
 <style>

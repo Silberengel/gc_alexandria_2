@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { Event } from 'nostr-tools';
-import { KIND } from './constants';
+import { KIND, LIBRARY_GC_PUBLISHING_PUBKEY } from './constants';
 import {
   bibleContentParts,
   bibleDisplay,
+  biblePassageLabel,
+  groupBibleEmbedBlocks,
   groupReaderSections,
   hostsChallonerNote,
   isBibleSection,
+  isBibleVerseEvent,
   isPreambleHeading,
   offersVerseStyling,
   splitChallonerNote
@@ -15,7 +18,7 @@ import {
 function section(over: Partial<Event> & { tags?: string[][] }): Event {
   return {
     id: over.id ?? 'a'.repeat(64),
-    pubkey: 'b'.repeat(64),
+    pubkey: over.pubkey ?? 'b'.repeat(64),
     created_at: 1,
     kind: over.kind ?? KIND.SECTION,
     tags: over.tags ?? [],
@@ -195,5 +198,48 @@ describe('groupReaderSections', () => {
     expect(groups[0]).toEqual({ kind: 'block', event: index });
     expect(groups[1]?.kind).toBe('bible');
     if (groups[1]?.kind === 'bible') expect(groups[1].verses.map((e) => e.id)).toEqual([v1.id, v2.id]);
+  });
+});
+
+describe('isBibleVerseEvent', () => {
+  it('matches GC Publishing bible verses and labels a run', () => {
+    const v1 = section({
+      id: '1'.repeat(64),
+      pubkey: LIBRARY_GC_PUBLISHING_PUBKEY,
+      tags: [
+        ['d', 'bible-douay-john-2-2'],
+        ['type', 'bible'],
+        ['C', 'bible'],
+        ['T', 'john'],
+        ['c', '2'],
+        ['s', '2'],
+        ['title', '2:2']
+      ]
+    });
+    const v2 = section({
+      id: '2'.repeat(64),
+      pubkey: LIBRARY_GC_PUBLISHING_PUBKEY,
+      tags: [
+        ['d', 'bible-douay-john-2-3'],
+        ['type', 'bible'],
+        ['C', 'bible'],
+        ['T', 'john'],
+        ['c', '2'],
+        ['s', '3'],
+        ['title', '2:3']
+      ]
+    });
+    expect(isBibleVerseEvent(v1)).toBe(true);
+    expect(isBibleVerseEvent(section({ tags: [['type', 'bible'], ['s', '1']] }))).toBe(false);
+    expect(biblePassageLabel([v1, v2])).toBe('John 2:2–3');
+    const grouped = groupBibleEmbedBlocks(
+      [
+        { type: 'ref', index: 0 },
+        { type: 'ref', index: 1 }
+      ],
+      (block) => (block.index === 0 ? v1 : block.index === 1 ? v2 : null)
+    );
+    expect(grouped).toHaveLength(1);
+    expect(grouped[0]).toMatchObject({ type: 'bible' });
   });
 });
