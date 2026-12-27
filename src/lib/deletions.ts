@@ -20,6 +20,7 @@ function deletionQueryRelays(): string[] {
 }
 
 const HEX64 = /^[0-9a-f]{64}$/i;
+const DELETION_STORE_KEY = 'alexandria-deletions-v1';
 
 /** Event ids tombstoned by a valid same-pubkey kind-5 `e` tag → required target pubkey. */
 const deletedIds = new Map<string, string>();
@@ -37,7 +38,51 @@ const deletedAddrs = new Map<string, number>();
 export const deletionRevision = writable(0);
 
 function bumpDeletionRevision(): void {
+  persistDeletionState();
   deletionRevision.update((n) => n + 1);
+}
+
+function persistDeletionState(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(
+      DELETION_STORE_KEY,
+      JSON.stringify({
+        ids: [...deletedIds.entries()],
+        addrs: [...deletedAddrs.entries()]
+      })
+    );
+  } catch {
+    /* private mode / quota */
+  }
+}
+
+function restoreDeletionState(): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const raw = localStorage.getItem(DELETION_STORE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as {
+      ids?: [string, string][];
+      addrs?: [string, number][];
+    };
+    for (const [id, pk] of parsed.ids ?? []) {
+      if (HEX64.test(id) && HEX64.test(pk)) deletedIds.set(id.toLowerCase(), pk.toLowerCase());
+    }
+    for (const [addr, until] of parsed.addrs ?? []) {
+      const normalized = normalizeAddr(addr);
+      if (normalized && Number.isFinite(until) && until > 0) deletedAddrs.set(normalized, until);
+    }
+  } catch {
+    /* ignore corrupt storage */
+  }
+}
+
+restoreDeletionState();
+
+/** Test helper — reload tombstones from localStorage after a simulated refresh. */
+export function restoreDeletionStateForTests(): void {
+  restoreDeletionState();
 }
 
 function normalizeAddr(raw: string): string | null {
@@ -248,4 +293,9 @@ export function resetDeletionStateForTests(): void {
   deletedIds.clear();
   deletedAddrs.clear();
   deletionRevision.set(0);
+  try {
+    if (typeof localStorage !== 'undefined') localStorage.removeItem(DELETION_STORE_KEY);
+  } catch {
+    /* ignore */
+  }
 }

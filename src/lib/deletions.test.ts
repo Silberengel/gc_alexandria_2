@@ -9,7 +9,8 @@ import {
   isEventDeleted,
   rememberDeletedTarget,
   rememberDeletion,
-  resetDeletionStateForTests
+  resetDeletionStateForTests,
+  restoreDeletionStateForTests
 } from './deletions';
 
 function ev(partial: Partial<Event> & Pick<Event, 'id' | 'pubkey' | 'kind' | 'created_at'>): Event {
@@ -152,6 +153,53 @@ describe('deletions', () => {
       })
     );
     expect(isEventDeleted(target)).toBe(true);
+  });
+
+  it('restores persisted tombstones so a refresh still hides the event', () => {
+    const store = new Map<string, string>();
+    const fakeStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      }
+    };
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', { value: fakeStorage, configurable: true });
+    try {
+      const pk = 'b'.repeat(64);
+      const target = ev({
+        id: 'a'.repeat(64),
+        pubkey: pk,
+        kind: KIND.PUBLICATION,
+        created_at: 100,
+        tags: [['d', 'jane']]
+      });
+      rememberDeletion(
+        ev({
+          id: 'c'.repeat(64),
+          pubkey: pk,
+          kind: KIND.DELETION,
+          created_at: 200,
+          tags: [
+            ['e', target.id],
+            ['a', `30040:${pk}:jane`]
+          ]
+        })
+      );
+      const snapshot = store.get('alexandria-deletions-v1');
+      expect(snapshot).toBeTruthy();
+      resetDeletionStateForTests();
+      expect(isEventDeleted(target)).toBe(false);
+      store.set('alexandria-deletions-v1', snapshot!);
+      restoreDeletionStateForTests();
+      expect(isEventDeleted(target)).toBe(true);
+    } finally {
+      if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+      else delete (globalThis as { localStorage?: unknown }).localStorage;
+    }
   });
 
   it('rememberDeletedTarget tombstones the target address so sibling replaceables stay hidden', () => {

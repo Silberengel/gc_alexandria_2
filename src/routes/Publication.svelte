@@ -52,7 +52,12 @@
     feedTrustScoresReady,
     filterEventsByFeedTrust
   } from '$lib/feed/trust';
-  import { filterDeletedEvents, refreshDeletionsFor } from '$lib/deletions';
+  import {
+    deletionRevision,
+    filterDeletedEvents,
+    isEventDeleted,
+    refreshDeletionsFor
+  } from '$lib/deletions';
   import { createPageFindController, filterPageEvents } from '$lib/page-filter';
   import {
     isMercuryUnavailable,
@@ -2676,6 +2681,15 @@
   let commentFocusApplied = $state('');
 
   $effect(() => {
+    void $deletionRevision;
+    if (event && isEventDeleted(event)) {
+      event = null;
+      error = true;
+      loading = false;
+    }
+  });
+
+  $effect(() => {
     if (!event || loading || reading) return;
     void $querystring;
     void comments;
@@ -2711,6 +2725,12 @@
   }
 
   function paintEdition(target: Event): void {
+    if (isEventDeleted(target)) {
+      event = null;
+      error = true;
+      loading = false;
+      return;
+    }
     rememberEvents([target]);
     event = target;
     superindexPaths = [];
@@ -2862,7 +2882,7 @@
       fromPending ??
       (dTag && pubkey ? memoryFindByAddress(KIND.PUBLICATION, pubkey, addressD) : null);
 
-    if (warm) {
+    if (warm && !isEventDeleted(warm)) {
       // Already had this event on a shelf/search card — show header before any I/O.
       if (!sameRoute) paintEdition(warm);
     } else if (!sameRoute) {
@@ -2922,6 +2942,16 @@
             error = true;
             return;
           }
+          try {
+            await refreshDeletionsFor([fetched]);
+          } catch {
+            /* deletions optional */
+          }
+          if (cancelled) return;
+          if (isEventDeleted(fetched)) {
+            error = true;
+            return;
+          }
           replace(publicationPath(fetched));
           paintEdition(fetched);
           return;
@@ -2940,29 +2970,50 @@
             return;
           }
           rememberEvents(top);
-          editions = top;
+          editions = filterDeletedEvents(top);
           return;
         }
 
         if (dTag && npubParam) {
           // Cover/search/landing already showed this event — paint from memory/cache only.
           // Do not REQ the same 30040 from relays just to render the header.
-          if (warm) return;
-          // Re-check memory after any await gap (HMR / late rememberEvents).
-          const again = memoryFindByAddress(KIND.PUBLICATION, pubkey, addressD);
-          if (again) {
-            paintEdition(again);
+          const opened = warm ?? memoryFindByAddress(KIND.PUBLICATION, pubkey, addressD);
+          if (opened) {
+            try {
+              await refreshDeletionsFor([opened]);
+            } catch {
+              /* deletions optional */
+            }
+            if (cancelled) return;
+            if (isEventDeleted(opened)) {
+              error = true;
+              event = null;
+              return;
+            }
+            if (!event) paintEdition(opened);
             return;
           }
           const cached = await cacheFindByAddress(KIND.PUBLICATION, pubkey, addressD);
           if (cancelled) return;
           if (cached) {
+            try {
+              await refreshDeletionsFor([cached]);
+            } catch {
+              /* deletions optional */
+            }
+            if (cancelled) return;
             paintEdition(cached);
             return;
           }
           const fetched = await fetchPublication(addressD, pubkey);
           if (cancelled) return;
           if (fetched) {
+            try {
+              await refreshDeletionsFor([fetched]);
+            } catch {
+              /* deletions optional */
+            }
+            if (cancelled) return;
             paintEdition(fetched);
             return;
           }

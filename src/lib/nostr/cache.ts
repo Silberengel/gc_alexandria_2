@@ -179,7 +179,9 @@ export async function cachePutPublicationStream(
   if (!addr || !events.length) return;
   try {
     const ingest = opts?.trusted ? ingestTrustedEvent : ingestEvent;
-    const incoming = events.map((e) => ingest(e)).filter((e): e is Event => !!e);
+    const incomingRaw = events.map((e) => ingest(e)).filter((e): e is Event => !!e);
+    const { isEventDeleted } = await import('../deletions');
+    const incoming = incomingRaw.filter((event) => !isEventDeleted(event));
     if (!incoming.length) return;
 
     const existing = await cacheGetPublicationStreamSnapshot(addr);
@@ -238,8 +240,10 @@ export async function cacheGetPublicationStreamSnapshot(
     const raw = (await res.json()) as { events?: unknown; complete?: unknown };
     // Snapshots we wrote ourselves — trusted ingest avoids re-verifying ~38k sigs.
     const list = ingestList(raw.events, true);
-    if (list.length) rememberEvents(list);
-    return { events: list, complete: raw.complete === true };
+    const { isEventDeleted } = await import('../deletions');
+    const kept = list.filter((event) => !isEventDeleted(event));
+    if (kept.length) rememberEvents(kept);
+    return { events: kept, complete: raw.complete === true && kept.length === list.length };
   } catch {
     return { events: [], complete: false };
   }
@@ -767,12 +771,23 @@ export async function cachedEventsReferencing(targetId: string): Promise<Event[]
   return dedupeEvents([...memoryEventsReferencing(id), ...stored]);
 }
 
+async function deletedEvent(event: Event | null): Promise<boolean> {
+  if (!event) return false;
+  const { isEventDeleted } = await import('../deletions');
+  return isEventDeleted(event);
+}
+
 export async function cacheGetEvent(id: string): Promise<Event | null> {
   const cache = await openCache();
   const res = await cache.match(`/event/${id.toLowerCase()}`);
   if (!res) return null;
   try {
-    return ingestEvent(await res.json());
+    const event = ingestEvent(await res.json());
+    if (event && (await deletedEvent(event))) {
+      await cacheDeleteEvent(event.id);
+      return null;
+    }
+    return event;
   } catch {
     return null;
   }
@@ -794,6 +809,10 @@ export async function cachePutEvent(event: Event): Promise<void> {
     return;
   }
   if (!CACHE_KINDS.includes(verified.kind as (typeof CACHE_KINDS)[number])) return;
+  if (await deletedEvent(verified)) {
+    await cacheDeleteEvent(verified.id);
+    return;
+  }
   rememberEvents([verified]);
   const cache = await openCache();
   const body = JSON.stringify(verified);
@@ -909,15 +928,18 @@ export async function cacheFindByAddress(
   if (normalized) wanted.add(normalized);
   if (d.trim()) wanted.add(d.trim());
 
+  const { isEventDeleted } = await import('../deletions');
   let best: Event | null = memoryFindByAddress(kind, pk, d);
   const consider = (e: Event | null) => {
     if (!e || e.kind !== kind || e.pubkey !== pk) return;
+    if (isEventDeleted(e)) return;
     const ed = firstTag(e, 'd') ?? '';
     if (!wanted.has(ed) && !wanted.has(normalizeDTag(ed))) return;
     if (!best || isNewerReplaceable(e, best)) best = e;
   };
 
   // Memory already has shelf/search hits — skip the slow Cache Storage scan when present.
+  if (best && isEventDeleted(best)) best = null;
   if (best) return best;
 
   // Landing snapshot is small and already hydrated for the home feed — check before O(n) id scan.

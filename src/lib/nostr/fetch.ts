@@ -5,7 +5,12 @@ import { dTagVariants, normalizeDTag } from '../dtag';
 import { preferRicherEvent, publicationSectionCount } from '../metadata';
 import { parseAddress, parseEventCoordinate } from '../library-scope';
 import { cacheDeleteEvent, cacheFindByAddress, cacheGetEvent } from './cache';
-import { memoryFindByAddress, memoryGetEvent, rememberEvents } from './event-memory';
+import {
+  memoryFindByAddress,
+  memoryForgetEvent,
+  memoryGetEvent,
+  rememberEvents
+} from './event-memory';
 import { authorOutbox, withPreferredRelays } from './mailboxes';
 import { mercuryFilter, isMercuryUnavailable } from './mercury';
 import { relayPool } from './pool';
@@ -120,6 +125,7 @@ async function hideIfDeleted(event: Event | null): Promise<Event | null> {
     return event;
   }
   void cacheDeleteEvent(event.id);
+  memoryForgetEvent(event.id);
   return null;
 }
 
