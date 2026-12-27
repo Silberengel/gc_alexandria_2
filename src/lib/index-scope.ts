@@ -174,6 +174,63 @@ export function buildIndexScopedToc(edition: Event): TocEntry[] {
   );
 }
 
+/** True when this index has at least one direct non-30040 child (preface, verse, …). */
+export function indexHasDirectLeaves(event: Event): boolean {
+  if (event.kind !== KIND.PUBLICATION) return false;
+  for (const coord of childAddresses(event)) {
+    const parsed = parseAddress(coord);
+    if (parsed && parsed.kind !== KIND.PUBLICATION) return true;
+  }
+  return false;
+}
+
+/**
+ * Nested 30040 children of an index, for an in-pane contents list.
+ * Prefer {@link indexPaneFlow} when leaves and nested indexes must stay interleaved.
+ */
+export function nestedIndexToc(index: Event): TocEntry[] {
+  return indexPaneFlow(index)
+    .filter((item): item is { kind: 'index'; entry: TocEntry } => item.kind === 'index')
+    .map((item) => item.entry);
+}
+
+export type IndexPaneChild =
+  | { kind: 'leaf'; address: string; event: Event | null }
+  | { kind: 'index'; entry: TocEntry };
+
+/**
+ * Direct children of an index in a-tag order.
+ * Non-30040 leaves are content; nested 30040s are subchapter links.
+ */
+export function indexPaneFlow(index: Event): IndexPaneChild[] {
+  const out: IndexPaneChild[] = [];
+  let n = 0;
+  for (const childAddr of childAddresses(index)) {
+    const parsed = parseAddress(childAddr);
+    if (!parsed) continue;
+    const hit = lookupAddress(childAddr);
+    if (parsed.kind === KIND.PUBLICATION) {
+      out.push({
+        kind: 'index',
+        entry: {
+          pos: n,
+          title: titleForAddress(childAddr, hit),
+          address: childAddr,
+          id: hit?.id,
+          depth: 1,
+          index: true,
+          kind: KIND.PUBLICATION,
+          event: hit ?? undefined
+        }
+      });
+    } else {
+      out.push({ kind: 'leaf', address: childAddr, event: hit });
+    }
+    n += 1;
+  }
+  return out;
+}
+
 /** True when this index paints non-30040 leaves directly (no nested 30040 children). */
 export function isLeafIndex(event: Event): boolean {
   if (event.kind !== KIND.PUBLICATION) return false;
@@ -189,11 +246,21 @@ export function isLeafIndex(event: Event): boolean {
 }
 
 /**
+ * A bible chapter (or other leaf index) opened as its own edition.
+ * The scoped reader normally keeps the root as a cover and paints nested leaves;
+ * a leaf root has no nested 30040, so the edition itself is the paint unit.
+ */
+export function isLeafScopedEdition(edition: Event): boolean {
+  return isIndexScopedEdition(edition) && !isReadingPlanEdition(edition) && isLeafIndex(edition);
+}
+
+/**
  * Leaf indexes in contents order (plan days, or Douay chapters / preface leaves).
  * Days that only point at reading indexes still count once their reading has verses in memory,
  * or when the day itself is the selected unit (always for plans).
  */
 export function listLeafIndexes(edition: Event, toc: TocEntry[]): Event[] {
+  if (isLeafScopedEdition(edition)) return [edition];
   const plan = isReadingPlanEdition(edition);
   const out: Event[] = [];
   for (const entry of toc) {
@@ -219,11 +286,12 @@ export function listLeafIndexes(edition: Event, toc: TocEntry[]): Event[] {
  */
 export function resolvePaintIndex(target: Event, edition: Event, toc: TocEntry[]): Event | null {
   // Edition root is the cover — not the first day/chapter.
+  // A leaf chapter opened as the edition paints itself (verses live on the root).
   if (
     target.id === edition.id ||
     eventAddress(target).toLowerCase() === eventAddress(edition).toLowerCase()
   ) {
-    return null;
+    return isLeafScopedEdition(edition) ? edition : null;
   }
   if (isReadingPlanEdition(edition)) {
     const d = firstTag(target, 'd') ?? '';
@@ -260,6 +328,61 @@ export function resolvePaintIndex(target: Event, edition: Event, toc: TocEntry[]
 }
 
 /**
+ * Full subtree of an index in a-tag order: nested 30040 headings plus every
+ * descendant leaf. Used when the reader expands the current level.
+ */
+export function collectExpandedIndexPaintEvents(index: Event): Event[] {
+  const out: Event[] = [];
+  const seen = new Set<string>();
+
+  function walk(node: Event): void {
+    const id = node.id.toLowerCase();
+    if (seen.has(id)) return;
+    seen.add(id);
+    out.push(node);
+    for (const childAddr of childAddresses(node)) {
+      const hit = lookupAddress(childAddr);
+      if (!hit) continue;
+      if (hit.kind === KIND.PUBLICATION) walk(hit);
+      else if (!seen.has(hit.id.toLowerCase())) {
+        seen.add(hit.id.toLowerCase());
+        out.push(hit);
+      }
+    }
+  }
+
+  walk(index);
+  return out;
+}
+
+/** Addresses still missing from memory for an expanded paint of this index. */
+export function missingExpandedPaintAddresses(index: Event): string[] {
+  const missing: string[] = [];
+  const seen = new Set<string>();
+
+  function walk(node: Event): void {
+    const id = node.id.toLowerCase();
+    if (seen.has(id)) return;
+    seen.add(id);
+    for (const childAddr of childAddresses(node)) {
+      const key = childAddr.toLowerCase();
+      const hit = lookupAddress(childAddr);
+      if (!hit) {
+        if (!seen.has(key)) {
+          seen.add(key);
+          missing.push(childAddr);
+        }
+        continue;
+      }
+      if (hit.kind === KIND.PUBLICATION) walk(hit);
+    }
+  }
+
+  walk(index);
+  return missing;
+}
+
+/**
  * Pane contents for one paint target.
  * Leaf indexes: heading + nested reading indexes + verse sections.
  * Intermediate bible indexes (testament / book): the index itself + direct 30041
@@ -280,7 +403,8 @@ export function collectIndexPaintEvents(index: Event): Event[] {
   push(index);
   const planDay = isPlanDayD(firstTag(index, 'd') ?? '');
   if (!isLeafIndex(index) && !planDay) {
-    // Intermediate indexes: only direct non-30040 leaves, not nested 30040 trees.
+    // Intermediate indexes: direct non-30040 leaves in a-tag order.
+    // Nested 30040s stay out of this list and render as in-pane links.
     for (const childAddr of childAddresses(index)) {
       const hit = lookupAddress(childAddr);
       if (hit && hit.kind !== KIND.PUBLICATION) push(hit);
@@ -329,7 +453,11 @@ export function missingPaintAddresses(index: Event): string[] {
   if (!isLeafIndex(index) && !planDay) {
     for (const childAddr of childAddresses(index)) {
       const parsed = parseAddress(childAddr);
-      if (!parsed || parsed.kind === KIND.PUBLICATION) continue;
+      if (!parsed) continue;
+      if (parsed.kind === KIND.PUBLICATION) {
+        if (!lookupAddress(childAddr)) missing.push(childAddr);
+        continue;
+      }
       if (!lookupAddress(childAddr)) missing.push(childAddr);
     }
     return missing;

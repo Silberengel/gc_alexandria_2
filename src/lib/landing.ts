@@ -561,6 +561,98 @@ export async function fetchContainingPublication(
 }
 
 
+function dedupeSuperindexPaths(paths: Event[][]): Event[][] {
+  const seen = new Set<string>();
+  const out: Event[][] = [];
+  for (const path of paths) {
+    const key = path.map((event) => eventAddress(event).toLowerCase()).join('>');
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    out.push(path);
+  }
+  return out;
+}
+
+/**
+ * Every containing path for `childAddr`, each outermost → nearest parent.
+ * A 30040 or 30041 listed by more than one index yields one trail per path.
+ */
+export function collectSuperindexPaths(
+  childAddr: string,
+  parentsByChild: Map<string, Event[]>,
+  maxHops = 8,
+  maxPaths = 16
+): Event[][] {
+  const start = childAddr.trim().toLowerCase();
+  if (!start) return [];
+  const paths: Event[][] = [];
+
+  const walk = (
+    addr: string,
+    trailNearestFirst: Event[],
+    seen: Set<string>,
+    hop: number
+  ): void => {
+    if (paths.length >= maxPaths) return;
+    const parents = (parentsByChild.get(addr) ?? []).filter((parent) => {
+      const parentAddr = eventAddress(parent).toLowerCase();
+      return parentAddr !== addr && !seen.has(parentAddr);
+    });
+    if (!parents.length || hop >= maxHops) {
+      if (trailNearestFirst.length) paths.push([...trailNearestFirst].reverse());
+      return;
+    }
+    for (const parent of parents) {
+      const parentAddr = eventAddress(parent).toLowerCase();
+      const nextSeen = new Set(seen);
+      nextSeen.add(parentAddr);
+      walk(parentAddr, [...trailNearestFirst, parent], nextSeen, hop + 1);
+    }
+  };
+
+  walk(start, [], new Set([start]), 0);
+  return dedupeSuperindexPaths(paths);
+}
+
+async function fetchDirectSuperindexes(childAddr: string): Promise<Event[]> {
+  const current = childAddr.trim();
+  if (!current) return [];
+  const parsed = parseAddress(current);
+  if (!parsed || (parsed.kind !== KIND.SECTION && parsed.kind !== KIND.PUBLICATION)) {
+    return [];
+  }
+  const filter: Filter = { kinds: [KIND.PUBLICATION], '#a': [current], limit: 20 };
+  let hits = await mercuryFilter(filter);
+  if (!hits.length) hits = await relayPool.query(documentStack(), [filter]);
+  return hits.filter((event) => eventAddress(event).toLowerCase() !== current.toLowerCase());
+}
+
+/** All containing paths for a 30040 or 30041, each outermost → nearest. */
+export async function fetchSuperindexPaths(childAddr: string, startHop = 0): Promise<Event[][]> {
+  const start = childAddr.trim();
+  if (!start) return [];
+  const parentsByChild = new Map<string, Event[]>();
+  const seen = new Set<string>([start.toLowerCase()]);
+  let frontier = [start];
+
+  for (let hop = startHop; hop < startHop + 8 && frontier.length; hop++) {
+    const next: string[] = [];
+    for (const addr of frontier) {
+      const parents = await fetchDirectSuperindexes(addr);
+      parentsByChild.set(addr.toLowerCase(), parents);
+      for (const parent of parents) {
+        const parentAddr = eventAddress(parent);
+        const key = parentAddr.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        next.push(parentAddr);
+      }
+    }
+    frontier = next;
+  }
+  return collectSuperindexPaths(start, parentsByChild);
+}
+
 /**
  * Indexes that contain `childAddr` via an `a`-tag, nearest parent first
  * (e.g. Numbers ch. 7 → Book of Numbers → Old Testament → …).

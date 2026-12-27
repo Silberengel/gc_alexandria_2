@@ -4,8 +4,14 @@ import { rememberEvents } from './nostr/event-memory';
 import {
   buildIndexScopedToc,
   collectIndexPaintEvents,
+  collectExpandedIndexPaintEvents,
+  missingExpandedPaintAddresses,
+  indexHasDirectLeaves,
   isIndexScopedEdition,
   isLeafIndex,
+  isLeafScopedEdition,
+  nestedIndexToc,
+  indexPaneFlow,
   isPlanDayD,
   isReadingPlanEdition,
   listLeafIndexes,
@@ -267,5 +273,242 @@ describe('buildIndexScopedToc', () => {
     expect(pickScopedOpenIndex(root, toc, { sectionId: a(30040, 'bible-douay-rheims-version-the-ot') })?.id).toBe(
       ot.id
     );
+  });
+
+  it('paints a bible chapter opened as its own edition', () => {
+    const v1 = ev({
+      id: '1'.repeat(64),
+      kind: 30041,
+      tags: [
+        ['d', 'kjv-proverbs-16-1'],
+        ['type', 'bible'],
+        ['title', '16:1']
+      ],
+      content: 'The preparations of the heart in man.'
+    });
+    const v2 = ev({
+      id: '2'.repeat(64),
+      kind: 30041,
+      tags: [
+        ['d', 'kjv-proverbs-16-2'],
+        ['type', 'bible'],
+        ['title', '16:2']
+      ],
+      content: 'All the ways of a man are clean in his own eyes.'
+    });
+    const chapter = ev({
+      id: '3'.repeat(64),
+      tags: [
+        ['d', 'kjv-proverbs-16'],
+        ['type', 'bible'],
+        ['title', 'Proverbs 16'],
+        ['a', a(30041, 'kjv-proverbs-16-1')],
+        ['a', a(30041, 'kjv-proverbs-16-2')]
+      ]
+    });
+    rememberEvents([v1, v2, chapter]);
+
+    expect(isIndexScopedEdition(chapter)).toBe(true);
+    expect(isLeafIndex(chapter)).toBe(true);
+    expect(isLeafScopedEdition(chapter)).toBe(true);
+
+    const toc = buildIndexScopedToc(chapter);
+    expect(toc.map((e) => e.title)).toEqual(['Proverbs 16']);
+    expect(listLeafIndexes(chapter, toc).map((e) => e.id)).toEqual([chapter.id]);
+    expect(resolvePaintIndex(chapter, chapter, toc)?.id).toBe(chapter.id);
+    expect(resolvePaintIndex(v1, chapter, toc)?.id).toBe(chapter.id);
+    expect(collectIndexPaintEvents(chapter).map((e) => e.id)).toEqual([chapter.id, v1.id, v2.id]);
+    expect(pickScopedOpenIndex(chapter, toc)?.id).toBe(chapter.id);
+  });
+
+  it('lists nested indexes when a testament has no leaf sections', () => {
+    const ch = ev({
+      id: 'b'.repeat(64),
+      tags: [
+        ['d', 'ot-gen-ch1'],
+        ['title', 'Genesis Chapter 1'],
+        ['a', a(30041, 'v-ot-2')]
+      ]
+    });
+    const book = ev({
+      id: 'd'.repeat(64),
+      tags: [
+        ['d', 'ot-gen'],
+        ['title', 'Genesis'],
+        ['a', a(30040, 'ot-gen-ch1')]
+      ]
+    });
+    const ot = ev({
+      id: 'e'.repeat(64),
+      tags: [
+        ['d', 'bible-douay-rheims-version-the-ot'],
+        ['title', 'The Old Testament'],
+        ['a', a(30040, 'ot-gen')]
+      ]
+    });
+    rememberEvents([ch, book, ot]);
+    expect(indexHasDirectLeaves(ot)).toBe(false);
+    expect(nestedIndexToc(ot).map((e) => e.title)).toEqual(['Genesis']);
+    expect(indexHasDirectLeaves(book)).toBe(false);
+    expect(nestedIndexToc(book).map((e) => e.title)).toEqual(['Genesis Chapter 1']);
+  });
+
+  it('lists nested chapters even when the book also has a preface leaf', () => {
+    const preface = ev({
+      id: 'a'.repeat(64),
+      kind: 30041,
+      tags: [['d', 'gen-preface'], ['title', 'Preface']],
+      content: 'This book is so called from its treating of the generation.'
+    });
+    const ch = ev({
+      id: 'b'.repeat(64),
+      tags: [
+        ['d', 'gen-ch-1'],
+        ['title', 'Genesis Chapter 1'],
+        ['a', a(30041, 'gen-1-1')]
+      ]
+    });
+    const book = ev({
+      id: 'c'.repeat(64),
+      tags: [
+        ['d', 'bk-genesis-preface'],
+        ['title', 'THE BOOK OF GENESIS'],
+        ['a', a(30041, 'gen-preface')],
+        ['a', a(30040, 'gen-ch-1')]
+      ]
+    });
+    rememberEvents([preface, ch, book]);
+    expect(indexHasDirectLeaves(book)).toBe(true);
+    expect(collectIndexPaintEvents(book).map((e) => e.id)).toEqual([book.id, preface.id]);
+    expect(nestedIndexToc(book).map((e) => e.title)).toEqual(['Genesis Chapter 1']);
+  });
+
+  it('keeps preface, chapter links, and interlude in a-tag order', () => {
+    const preface = ev({
+      id: '1'.repeat(64),
+      kind: 30041,
+      tags: [['d', 'bk-preface'], ['title', 'Preface']],
+      content: 'Preface body.'
+    });
+    const ch1 = ev({
+      id: '2'.repeat(64),
+      tags: [
+        ['d', 'bk-ch-1'],
+        ['title', 'Chapter 1'],
+        ['a', a(30041, 'bk-1-1')]
+      ]
+    });
+    const ch2 = ev({
+      id: '3'.repeat(64),
+      tags: [
+        ['d', 'bk-ch-2'],
+        ['title', 'Chapter 2'],
+        ['a', a(30041, 'bk-2-1')]
+      ]
+    });
+    const interlude = ev({
+      id: '4'.repeat(64),
+      kind: 30041,
+      tags: [['d', 'bk-interlude'], ['title', 'Interlude']],
+      content: 'Meanwhile.'
+    });
+    const ch3 = ev({
+      id: '5'.repeat(64),
+      tags: [
+        ['d', 'bk-ch-3'],
+        ['title', 'Chapter 3'],
+        ['a', a(30041, 'bk-3-1')]
+      ]
+    });
+    const book = ev({
+      id: '6'.repeat(64),
+      tags: [
+        ['d', 'bk-with-interlude'],
+        ['title', 'A Book'],
+        ['a', a(30041, 'bk-preface')],
+        ['a', a(30040, 'bk-ch-1')],
+        ['a', a(30040, 'bk-ch-2')],
+        ['a', a(30041, 'bk-interlude')],
+        ['a', a(30040, 'bk-ch-3')]
+      ]
+    });
+    rememberEvents([preface, ch1, ch2, interlude, ch3, book]);
+    expect(indexPaneFlow(book).map((item) => (item.kind === 'leaf' ? item.event?.id : item.entry.title))).toEqual([
+      preface.id,
+      'Chapter 1',
+      'Chapter 2',
+      interlude.id,
+      'Chapter 3'
+    ]);
+    expect(collectIndexPaintEvents(book).map((e) => e.id)).toEqual([
+      book.id,
+      preface.id,
+      interlude.id
+    ]);
+    expect(collectExpandedIndexPaintEvents(book).map((e) => e.id)).toEqual([
+      book.id,
+      preface.id,
+      ch1.id,
+      ch2.id,
+      interlude.id,
+      ch3.id
+    ]);
+  });
+
+  it('expands nested chapters and their verses in a-tag order', () => {
+    const v1 = ev({
+      id: 'a1'.padEnd(64, '0'),
+      kind: 30041,
+      tags: [['d', 'exp-1-1'], ['title', '1:1']],
+      content: 'In the beginning.'
+    });
+    const ch1 = ev({
+      id: 'b1'.padEnd(64, '0'),
+      tags: [
+        ['d', 'exp-ch-1'],
+        ['title', 'Chapter 1'],
+        ['a', a(30041, 'exp-1-1')]
+      ]
+    });
+    const book = ev({
+      id: 'c1'.padEnd(64, '0'),
+      tags: [
+        ['d', 'exp-book'],
+        ['title', 'A Book'],
+        ['a', a(30040, 'exp-ch-1')]
+      ]
+    });
+    rememberEvents([v1, ch1, book]);
+    expect(collectExpandedIndexPaintEvents(book).map((e) => e.id)).toEqual([
+      book.id,
+      ch1.id,
+      v1.id
+    ]);
+    expect(missingExpandedPaintAddresses(book)).toEqual([]);
+  });
+
+  it('lists missing nested indexes and verses for an expanded paint', () => {
+    const ch1 = ev({
+      id: 'd1'.padEnd(64, '0'),
+      tags: [
+        ['d', 'miss-ch-1'],
+        ['title', 'Chapter 1'],
+        ['a', a(30041, 'miss-1-1')]
+      ]
+    });
+    const book = ev({
+      id: 'e1'.padEnd(64, '0'),
+      tags: [
+        ['d', 'miss-book'],
+        ['title', 'A Book'],
+        ['a', a(30040, 'miss-ch-1')],
+        ['a', a(30040, 'miss-ch-2')]
+      ]
+    });
+    rememberEvents([ch1, book]);
+    expect(missingExpandedPaintAddresses(book)).toEqual([
+      a(30041, 'miss-1-1'),
+      a(30040, 'miss-ch-2')
+    ]);
   });
 });

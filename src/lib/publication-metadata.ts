@@ -8,6 +8,7 @@ import { indexSlug } from './dtag';
 import { looksLikeNativeAsciidoc } from './markup';
 import { subjectTagsFromEvent } from './metadata';
 import { firstTag, tagValue } from './nostr/verify';
+import { isBibleSection } from './bible-verse';
 
 export type PublicationAuthor = {
   name: string;
@@ -292,7 +293,8 @@ export function editionMetadata(event: Event): EditionMetadata {
         slug: indexSlug(value) || value.toLowerCase()
       });
     } else if (raw === 's') {
-      if (!sourceS) sourceS = value;
+      // Bible verses use `s` for the verse number, not a bibliographic source.
+      if (!sourceS && !isBibleSection(event)) sourceS = value;
     } else if (name === 'source') {
       if (!sourceLegacy) sourceLegacy = value;
     } else if (name === 'type') {

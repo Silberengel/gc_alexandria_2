@@ -361,13 +361,24 @@ export type FeedThreadTarget =
     };
 
 /**
- * Resolve `nevent1…`, `naddr1…`, legacy `note1…`, or a 64-char hex id.
+ * Resolve `nevent1…`, `naddr1…`, legacy `note1…`, a 64-char hex id,
+ * or a NIP-01 `kind:pubkey:d` coordinate.
  * Does not dig bech32 out of HTTP wrappers — those stay links with a chevron.
  */
 export function decodeFeedThreadTarget(raw: string): FeedThreadTarget | null {
   const value = decodeURIComponent(raw).trim().replace(/^nostr:/i, '');
   if (/^[0-9a-f]{64}$/i.test(value)) {
     return { type: 'id', id: value.toLowerCase() };
+  }
+  const coord = parseAddress(value);
+  if (coord) {
+    return {
+      type: 'addr',
+      kind: coord.kind,
+      pubkey: coord.pubkey,
+      identifier: coord.d,
+      key: `${coord.kind}:${coord.pubkey.toLowerCase()}:${coord.d}`
+    };
   }
   try {
     const decoded = nip19.decode(value);
@@ -449,7 +460,7 @@ export function eventMatchesThreadTarget(event: Event, target: FeedThreadTarget)
   );
 }
 
-/** Read `thread=` from the feed querystring (hex / nevent / naddr). */
+/** Read `thread=` from the feed querystring (hex / nevent / naddr / coordinate). */
 export function parseFeedThreadParam(raw: string | null | undefined): string | null {
   const thread = new URLSearchParams(raw ?? '').get('thread');
   if (!thread?.trim()) return null;

@@ -663,6 +663,13 @@ describe('feed thread query paths', () => {
     );
   });
 
+  it('opens a thread from a kind:pubkey:d coordinate', () => {
+    const pubkey = 'c'.repeat(64);
+    const coord = `30041:${pubkey}:jeremias-29-1`;
+    expect(parseFeedThreadParam(`thread=${coord}`)).toBe(coord);
+    expect(parseFeedThreadParam(`thread=${encodeURIComponent(coord)}`)).toBe(coord);
+  });
+
   it('opens a kind 1 reply at the NIP-10 root with comment focus', () => {
     const rootId = '3'.repeat(64);
     const reply = ev({

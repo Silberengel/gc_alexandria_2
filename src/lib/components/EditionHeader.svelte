@@ -52,9 +52,24 @@
     ratingCount?: number;
     /** Extra content in the meta column (e.g. People). */
     children?: Snippet;
+    /** Type, sources, verse styling, and other fact rows. Hidden on feed threads. */
+    showFacts?: boolean;
+    /** Bibliographic summary under the header. Hidden on feed threads. */
+    showSummary?: boolean;
+    /** Smaller cover plate for feed threads. */
+    compactCover?: boolean;
   }
 
-  let { event, sections = [], ratingAverage, ratingCount = 0, children }: Props = $props();
+  let {
+    event,
+    sections = [],
+    ratingAverage,
+    ratingCount = 0,
+    children,
+    showFacts = true,
+    showSummary = true,
+    compactCover = false
+  }: Props = $props();
   const meta = $derived(editionMetadata(event));
   const isLongForm = $derived(event.kind === KIND.LONG_FORM);
   const isWikiOrSpec = $derived(isWikiOrSpecKind(event.kind));
@@ -474,6 +489,7 @@
     class="edition-header edition-header-article"
     class:edition-header-wiki={isWikiOrSpec && event.kind === KIND.WIKI}
     class:edition-header-spec={isWikiOrSpec && event.kind === KIND.SPEC}
+    class:edition-header-compact={compactCover}
   >
     <div class="reader-edition-hero" class:reader-edition-hero-generated={showGeneratedHero}>
       <figure class="section-hero">
@@ -546,9 +562,11 @@
       </button>
     {/if}
 
-    {@render metaTable(false)}
+    {#if showFacts}
+      {@render metaTable(false)}
+    {/if}
 
-    {#if meta.summary}
+    {#if showSummary && meta.summary}
       <p class="edition-summary" class:edition-summary-rule={!children}>{meta.summary}</p>
     {/if}
 
@@ -562,6 +580,7 @@
     class:edition-header-wiki={event.kind === KIND.WIKI}
     class:edition-header-spec={event.kind === KIND.SPEC}
     class:edition-header-text-only={isWikiOrSpec && !liveWikiSpecHero}
+    class:edition-header-compact={compactCover}
   >
     <div class="edition-hero">
       {#if !isWikiOrSpec}
@@ -623,9 +642,11 @@
           {/if}
         </p>
 
-        {@render metaTable(true)}
+        {#if showFacts}
+          {@render metaTable(true)}
+        {/if}
 
-        {#if meta.summary}
+        {#if showSummary && meta.summary}
           <p class="edition-summary edition-summary-beside">{meta.summary}</p>
         {/if}
       </div>

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { collectSuperindexPaths } from './landing';
 import {
   preferLive,
   subjectsFromPublications,
@@ -503,6 +504,48 @@ describe('warm landing revisit', () => {
       labels: []
     };
     expect(isWarmLandingRevisit(viewer, '', cached)).toBe(true);
+  });
+});
+
+describe('collectSuperindexPaths', () => {
+  const pk = 'b'.repeat(64);
+  const index = (d: string, idNibble: string): Event =>
+    ev(
+      [
+        ['d', d],
+        ['title', d]
+      ],
+      idNibble
+    );
+
+  it('returns one outermost-first trail for a single containing path', () => {
+    const bible = index('bible', '1');
+    const book = index('deuteronomy', '2');
+    const chapter = `30040:${pk}:deuteronomy-13`;
+    const parents = new Map<string, Event[]>([
+      [chapter, [book]],
+      [`30040:${pk}:deuteronomy`, [bible]]
+    ]);
+    expect(collectSuperindexPaths(chapter, parents).map((path) => path.map((e) => e.tags[0]?.[1]))).toEqual([
+      ['bible', 'deuteronomy']
+    ]);
+  });
+
+  it('returns a separate trail for each containing path', () => {
+    const bible = index('bible', '1');
+    const plan = index('plan', '3');
+    const book = index('deuteronomy', '2');
+    const week = index('week-3', '4');
+    const chapter = `30040:${pk}:deuteronomy-13`;
+    const parents = new Map<string, Event[]>([
+      [chapter, [book, week]],
+      [`30040:${pk}:deuteronomy`, [bible]],
+      [`30040:${pk}:week-3`, [plan]]
+    ]);
+    expect(collectSuperindexPaths(chapter, parents).map((path) => path.map((e) => e.tags[0]?.[1]))).toEqual([
+      ['bible', 'deuteronomy'],
+      ['plan', 'week-3']
+    ]);
   });
 });
 

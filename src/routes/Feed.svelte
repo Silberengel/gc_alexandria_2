@@ -8,6 +8,7 @@
   import ComposeMediaToolbar from '$lib/components/ComposeMediaToolbar.svelte';
   import EventBody from '$lib/components/EventBody.svelte';
   import EditionHeader from '$lib/components/EditionHeader.svelte';
+  import EditionSuperindexes from '$lib/components/EditionSuperindexes.svelte';
   import DetailsPanel from '$lib/components/DetailsPanel.svelte';
   import EventCard from '$lib/components/EventCard.svelte';
   import PublicationCard from '$lib/components/PublicationCard.svelte';
@@ -122,6 +123,7 @@
   import { skipNextNavTrack } from '$lib/nav-history';
   import { takePendingNavEvent, warmNavEvent } from '$lib/nav-warm';
   import { memoryGetEvent, rememberEvents } from '$lib/nostr/event-memory';
+  import { fetchSuperindexPaths } from '$lib/landing';
   import { formatAbsoluteTime, formatRelativeTime } from '$lib/relative-time';
   import { session } from '$lib/stores/session';
   import { openLoginDialog } from '$lib/stores/login-ui';
@@ -963,9 +965,29 @@
     !!event &&
       (event.kind === KIND.LONG_FORM ||
         event.kind === KIND.PUBLICATION ||
+        event.kind === KIND.SECTION ||
         event.kind === KIND.WIKI ||
         event.kind === KIND.SPEC)
   );
+  let threadSuperindexPaths = $state<Event[][]>([]);
+  $effect(() => {
+    const root = event;
+    if (!root || (root.kind !== KIND.PUBLICATION && root.kind !== KIND.SECTION)) {
+      threadSuperindexPaths = [];
+      return;
+    }
+    const addr = eventAddress(root);
+    let cancelled = false;
+    threadSuperindexPaths = [];
+    void fetchSuperindexPaths(addr).then((paths) => {
+      if (cancelled || event?.id !== root.id) return;
+      rememberEvents(paths.flat());
+      threadSuperindexPaths = paths;
+    });
+    return () => {
+      cancelled = true;
+    };
+  });
   const fullPage = $derived(event && libraryKind ? libraryDocumentPath(event) : '');
   const mutedHighlights = $derived(filterMuted(responses.highlights, $muteState));
   const bodyHighlights = $derived(
@@ -1670,7 +1692,7 @@
           <article class="card reading-body" class:mark-mode={markMode} bind:this={threadArticlePane}>
             <FeedBoosters boosts={threadBoosts} targetId={event.id} />
             {#if libraryKind}
-              <EditionHeader {event} />
+              <EditionHeader {event} showFacts={false} showSummary={false} compactCover />
             {:else}
               <header class="thread-head">
                 <UserBadge pubkey={event.pubkey} />
@@ -1680,6 +1702,9 @@
                   title={formatAbsoluteTime(event.created_at)}
                 >{formatRelativeTime(event.created_at)}</time>
               </header>
+            {/if}
+            {#if threadSuperindexPaths.length}
+              <EditionSuperindexes paths={threadSuperindexPaths} openReader />
             {/if}
             {#if event.kind === KIND.POLL}
               <InteractivePollCard {event} />

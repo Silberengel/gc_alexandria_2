@@ -82,3 +82,13 @@ Feature: Comments, threads, and ratings
     And any preexisting rating of mine stays listed
     When I cancel editing an existing rating
     Then the form closes and my published review stays listed unchanged
+
+  Scenario: A 30040 or 30041 thread shows its containing indexes
+    Given I open /feed?thread= for a 30040 or 30041 that belongs to one or more indexes
+    Then the thread shows the publication header cover, title, and publisher
+    And the thread cover is smaller than the publication page cover
+    And the thread omits the type, sources, and verse-styling fact row
+    And the thread omits the publication summary
+    And the thread shows the containing In trail outermost first, in the same type as the cover and reader trails
+    And when that event is contained by more than one index, the first path is shown and the rest sit in an accordion
+    And each parent in a trail opens that index in the reader

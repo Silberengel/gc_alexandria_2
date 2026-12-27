@@ -158,6 +158,25 @@ describe('publication metadata', () => {
     expect(meta.provenance[1]?.href).toMatch(/^https:\/\/zap\.cooking\/recipe\/naddr1/);
   });
 
+  it('does not treat a bible verse s-tag as a publication source', () => {
+    const event = {
+      ...ev([
+        ['d', 'jeremias-29-1'],
+        ['title', '29:1'],
+        ['type', 'bible'],
+        ['c', '29'],
+        ['s', '1'],
+        ['summary', 'The Douay-Rheims Bible.']
+      ]),
+      kind: 30041
+    };
+    const meta = editionMetadata(event);
+    expect(meta.source).toBeUndefined();
+    expect(meta.provenance).toEqual([]);
+    expect(meta.titles).toEqual(['29:1']);
+    expect(meta.type).toBe('bible');
+  });
+
   it('does not invent a Zap Cooking source for a recipe from another client', () => {
     const event = {
       ...ev([

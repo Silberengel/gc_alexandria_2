@@ -63,13 +63,18 @@
   import {
     buildIndexScopedToc,
     collectIndexPaintEvents,
+    collectExpandedIndexPaintEvents,
     isIndexScopedEdition,
     scopedPaintNeedsRelaySections,
     isLeafIndex,
+    isLeafScopedEdition,
+    indexPaneFlow,
+    nestedIndexToc,
     isPlanDayD,
     isReadingPlanEdition,
     listLeafIndexes,
     missingPaintAddresses,
+    missingExpandedPaintAddresses,
     missingPlanDayAddresses,
     pickScopedOpenIndex,
     resolvePaintIndex,
@@ -112,7 +117,7 @@
   import {
     ingestLocalLandingHighlight,
     fetchContainingPublication,
-    fetchSuperindexes
+    fetchSuperindexPaths
   } from '$lib/landing';
   import { publishComment, signAndPublish } from '$lib/sign';
   import { session } from '$lib/stores/session';
@@ -144,6 +149,7 @@
     bibleContentParts,
     bibleDisplay,
     groupReaderSections,
+    type ReaderGroup,
     isBibleSection,
     isPreambleHeading,
     offersVerseStyling
@@ -234,7 +240,7 @@
     topBarAutoHide.set(reading);
     return () => topBarAutoHide.set(false);
   });
-  let superindexes = $state<Event[]>([]);
+  let superindexPaths = $state<Event[][]>([]);
   let sections = $state<Event[]>([]);
   /** Full loaded corpus — not reactive, so ingesting stream pages does not remount the pane. */
   let sectionCorpus: Event[] = [];
@@ -259,6 +265,9 @@
   let scopedPaintIndex = $state<Event | null>(null);
   /** User chose edition root via Go to top — ignore background resume reopen. */
   let scopedAtEditionTop = $state(false);
+  /** Current scoped level is showing nested indexes and their descendants in the pane. */
+  let scopedLevelExpanded = $state(false);
+  let expandLevelBusy = $state(false);
   /** Bumps when the scoped pane target changes; drops stale in-flight paints. */
   let scopedPaintGen = 0;
   /** Bumps when social fetch starts for a new edition; drops stale assignments. */
@@ -513,6 +522,31 @@
     });
   });
   const activeTocKey = $derived(activeToc ? tocEntryKey(activeToc) : '');
+  /** Ancestors of the part currently in the reading pane, outermost first. */
+  const readerAncestors = $derived.by((): TocEntry[] => {
+    if (!reading || !activeTocKey || !tocTree.length) return [];
+    const path = tocPathKeys(tocTree, activeTocKey);
+    if (path.length < 2) return [];
+    const byKey = new Map(readerToc.map((entry) => [tocEntryKey(entry), entry]));
+    return path
+      .slice(0, -1)
+      .map((key) => byKey.get(key))
+      .filter((entry): entry is TocEntry => !!entry);
+  });
+  /** Address whose containing paths the breadcrumb should show. */
+  const readerFocusAddr = $derived.by(() => {
+    if (!event) return '';
+    if (!reading) return eventAddress(event);
+    const section = focusFromUrl().section;
+    if (section.toLowerCase().startsWith('30041:')) return section;
+    if (isIndexScopedEdition(event)) {
+      if (scopedAtEditionTop || !scopedPaintIndex) return eventAddress(event);
+      return eventAddress(scopedPaintIndex);
+    }
+    if (activeToc?.event) return eventAddress(activeToc.event);
+    if (activeToc?.address) return activeToc.address;
+    return eventAddress(event);
+  });
 
   // Probe edition/section heroes up front — nostr.build soft-404s never fire img.onerror.
   $effect(() => {
@@ -551,12 +585,79 @@
     if (changed) tocExpanded = next;
   });
   const paintedSections = $derived(sections);
+  /** Cover or intermediate scoped index whose children should appear in the pane. */
+  const scopedPaneIndex = $derived.by(() => {
+    if (!event || !isIndexScopedEdition(event) || isLeafScopedEdition(event)) return null;
+    if (scopedAtEditionTop) return event;
+    return scopedPaintIndex;
+  });
+  /** Intermediate scoped indexes paint leaves and nested 30040 links in a-tag order. */
+  const scopedIndexPane = $derived.by(() => {
+    const index = scopedPaneIndex;
+    if (!event || !index) return false;
+    if (isPlanDayD(firstTag(index, 'd') ?? '')) return false;
+    if (!scopedAtEditionTop && isReadingPlanEdition(event)) return false;
+    if (scopedLevelExpanded) return false;
+    return !isLeafIndex(index);
+  });
+  /** Intermediate scoped indexes can expand nested chapter links into full text. */
+  const canExpandScopedLevel = $derived.by(() => {
+    if (!reading || !event || !isIndexScopedEdition(event)) return false;
+    const index = scopedPaneIndex;
+    if (!index) return false;
+    if (isPlanDayD(firstTag(index, 'd') ?? '')) return false;
+    if (!scopedAtEditionTop && isReadingPlanEdition(event)) return false;
+    if (isLeafIndex(index)) return false;
+    return scopedLevelExpanded || nestedIndexToc(index).length > 0;
+  });
+  /** Nested indexes listed under the painted part, after any leaf text. */
+  const paneNestedToc = $derived.by(() => {
+    if (!scopedIndexPane || !scopedPaneIndex) return [] as TocEntry[];
+    return nestedIndexToc(scopedPaneIndex);
+  });
   const showVerseStylingToggle = $derived(offersVerseStyling(event, sections));
-  const readerGroups = $derived(
-    $verseStyling
+  type PaneGroup = ReaderGroup | { kind: 'index-links'; entries: TocEntry[] };
+  const readerGroups = $derived.by((): PaneGroup[] => {
+    if (scopedIndexPane && scopedPaneIndex) {
+      const index = scopedPaneIndex;
+      void toc.length;
+      const heading = paintedSections.find((s) => s.id === index.id) ?? index;
+      const byAddr = new Map(paintedSections.map((s) => [eventAddress(s).toLowerCase(), s]));
+      const groups: PaneGroup[] = [{ kind: 'block', event: heading }];
+      let leafBuf: Event[] = [];
+      let linkBuf: TocEntry[] = [];
+      const flushLeaves = (): void => {
+        if (!leafBuf.length) return;
+        groups.push(
+          ...($verseStyling
+            ? groupReaderSections(leafBuf)
+            : leafBuf.map((ev) => ({ kind: 'block' as const, event: ev })))
+        );
+        leafBuf = [];
+      };
+      const flushLinks = (): void => {
+        if (!linkBuf.length) return;
+        groups.push({ kind: 'index-links', entries: linkBuf });
+        linkBuf = [];
+      };
+      for (const item of indexPaneFlow(index)) {
+        if (item.kind === 'leaf') {
+          flushLinks();
+          const hit = byAddr.get(item.address.toLowerCase()) ?? item.event;
+          if (hit) leafBuf.push(hit);
+        } else {
+          flushLeaves();
+          linkBuf.push(item.entry);
+        }
+      }
+      flushLeaves();
+      flushLinks();
+      return groups;
+    }
+    return $verseStyling
       ? groupReaderSections(paintedSections)
-      : paintedSections.map((ev) => ({ kind: 'block' as const, event: ev }))
-  );
+      : paintedSections.map((ev) => ({ kind: 'block' as const, event: ev }));
+  });
   const moreToPaint = $derived(paintEnd < corpusCount);
   /** Edition shell painted, but no nested sections yet — keep a loading hint under the header. */
   const readingShellOnly = $derived(
@@ -1525,9 +1626,30 @@
     return memoryFindByAddress(parsed.kind, parsed.pubkey, parsed.d) ?? index;
   }
 
-  /** True when seed/memory growth would change what collectIndexPaintEvents returns. */
+  function scopedPaintEvents(index: Event): Event[] {
+    return scopedLevelExpanded
+      ? collectExpandedIndexPaintEvents(index)
+      : collectIndexPaintEvents(index);
+  }
+
+  function scopedMissingAddresses(index: Event): string[] {
+    return scopedLevelExpanded
+      ? missingExpandedPaintAddresses(index)
+      : missingPaintAddresses(index);
+  }
+
+  function applyCoverPaint(edition: Event): void {
+    const painted = isLeafScopedEdition(edition) ? [edition] : scopedPaintEvents(edition);
+    sectionCorpus = painted;
+    corpusCount = painted.length;
+    paintOrigin = 0;
+    paintEnd = painted.length;
+    sections = painted;
+  }
+
+  /** True when seed/memory growth would change what the scoped paint collector returns. */
   function scopedPaintSetChanged(leaf: Event): boolean {
-    const next = collectIndexPaintEvents(liveScopedIndex(leaf));
+    const next = scopedPaintEvents(liveScopedIndex(leaf));
     if (!next.length) return false;
     if (
       !scopedAtEditionTop &&
@@ -1541,7 +1663,7 @@
     return true;
   }
 
-  /** Apply collectIndexPaintEvents into the pane; returns false if aborted or empty. */
+  /** Apply the current scoped paint collector into the pane; returns false if aborted or empty. */
   function commitScopedPaint(
     edition: Event,
     leaf: Event,
@@ -1549,7 +1671,7 @@
     opts?: { preserveScroll?: boolean }
   ): boolean {
     if (event?.id !== edition.id || scopedAtEditionTop || gen !== scopedPaintGen) return false;
-    const painted = collectIndexPaintEvents(leaf);
+    const painted = scopedPaintEvents(leaf);
     if (!painted.length) return false;
     // Seed batches used to re-paint on every SECTION arrival — same DOM remount jumped scroll to top.
     const sameIndex =
@@ -1648,6 +1770,12 @@
     opts?: { network?: boolean; preserveScroll?: boolean }
   ): Promise<void> {
     const gen = ++scopedPaintGen;
+    const openingNew =
+      scopedAtEditionTop || !scopedPaintIndex || scopedPaintIndex.id !== liveScopedIndex(index).id;
+    if (openingNew) {
+      scopedLevelExpanded = false;
+      expandLevelBusy = false;
+    }
     scopedAtEditionTop = false;
     let leaf = liveScopedIndex(index);
     // Incomplete plan seeds leave early days as placeholders — resolve via relays.
@@ -1665,7 +1793,7 @@
     // Plan days often resolve before Douay verse shards finish — headings first, verses follow.
     commitScopedPaint(edition, leaf, gen, opts);
 
-    const missing = missingPaintAddresses(leaf);
+    const missing = scopedMissingAddresses(leaf);
     if (!missing.length) return;
     // Seeded editions: never stampede relays for verses — shards fill memory.
     // Unseeded editions: fetch missing leaf sections. Index warm only loads empty 30040 nodes.
@@ -1674,13 +1802,23 @@
     // under pool pressure. Fill in the background and repaint when memory grows.
     const deferFill = jumpBusy;
     const fillMissing = async (): Promise<void> => {
-      await poolMap(missing.slice(0, 120), localOnly ? 8 : 3, (coord) =>
-        fetchByAddress(coord, localOnly ? { localOnly: true } : undefined)
-      );
-      if (event?.id !== edition.id || scopedAtEditionTop || gen !== scopedPaintGen) return;
-      commitScopedPaint(edition, liveScopedIndex(leaf), gen, {
-        preserveScroll: true
-      });
+      let stall = '';
+      for (;;) {
+        const live = liveScopedIndex(leaf);
+        const batch = scopedMissingAddresses(live);
+        if (!batch.length) return;
+        const stallKey = `${batch.length}:${batch[0] ?? ''}`;
+        if (stallKey === stall) return;
+        stall = stallKey;
+        await poolMap(batch.slice(0, 120), localOnly ? 8 : 3, (coord) =>
+          fetchByAddress(coord, localOnly ? { localOnly: true } : undefined)
+        );
+        if (event?.id !== edition.id || scopedAtEditionTop || gen !== scopedPaintGen) return;
+        commitScopedPaint(edition, liveScopedIndex(leaf), gen, {
+          preserveScroll: true
+        });
+        if (!scopedLevelExpanded) return;
+      }
     };
     if (deferFill) {
       void fillMissing();
@@ -1692,13 +1830,11 @@
   /** Edition root in the pane — cover, authors, summary (Go to top / root ToC). */
   function paintScopedEditionTop(edition: Event): void {
     scopedAtEditionTop = true;
+    scopedLevelExpanded = false;
+    expandLevelBusy = false;
     scopedPaintGen += 1;
     clearAdoptFlush();
-    sectionCorpus = [edition];
-    corpusCount = 1;
-    paintOrigin = 0;
-    paintEnd = 1;
-    sections = [edition];
+    applyCoverPaint(edition);
     scopedPaintIndex = null;
     paintPinId = edition.id;
     readerPos = 0;
@@ -1714,6 +1850,73 @@
       });
     }
     sectionsLoading = false;
+    if (!isLeafScopedEdition(edition)) void fillCoverChildren(edition);
+  }
+
+  /** Load cover leaves and nested index titles so the pane can link into the text. */
+  async function fillCoverChildren(edition: Event): Promise<void> {
+    const gen = scopedPaintGen;
+    const seeded = await editionHasLocalSeeds(edition);
+    const network = scopedPaintNeedsRelaySections(seeded);
+    let stall = '';
+    for (;;) {
+      if (event?.id !== edition.id || !scopedAtEditionTop || !reading || gen !== scopedPaintGen) {
+        return;
+      }
+      const missing = scopedMissingAddresses(edition);
+      if (!missing.length) return;
+      const stallKey = `${missing.length}:${missing[0] ?? ''}`;
+      if (stallKey === stall) return;
+      stall = stallKey;
+      await poolMap(missing.slice(0, 120), network ? 3 : 8, (coord) =>
+        fetchByAddress(coord, network ? undefined : { localOnly: true })
+      );
+      if (event?.id !== edition.id || !scopedAtEditionTop || !reading || gen !== scopedPaintGen) {
+        return;
+      }
+      applyCoverPaint(edition);
+      if (!scopedLevelExpanded) return;
+    }
+  }
+
+  async function toggleScopedLevelExpanded(): Promise<void> {
+    if (!event || !reading || !canExpandScopedLevel) return;
+    const edition = event;
+    const index = scopedPaneIndex;
+    if (!index) return;
+    const next = !scopedLevelExpanded;
+    scopedLevelExpanded = next;
+    expandLevelBusy = next;
+    const gen = ++scopedPaintGen;
+    try {
+      if (scopedAtEditionTop) {
+        applyCoverPaint(edition);
+        if (next) await fillCoverChildren(edition);
+        else void fillCoverChildren(edition);
+        return;
+      }
+      commitScopedPaint(edition, liveScopedIndex(index), gen, { preserveScroll: true });
+      const network = scopedPaintNeedsRelaySections(await editionHasLocalSeeds(edition));
+      const localOnly = !network;
+      let stall = '';
+      for (;;) {
+        if (event?.id !== edition.id || scopedAtEditionTop || gen !== scopedPaintGen) return;
+        const live = liveScopedIndex(index);
+        const missing = scopedMissingAddresses(live);
+        if (!missing.length) break;
+        const stallKey = `${missing.length}:${missing[0] ?? ''}`;
+        if (stallKey === stall) break;
+        stall = stallKey;
+        await poolMap(missing.slice(0, 120), localOnly ? 8 : 3, (coord) =>
+          fetchByAddress(coord, localOnly ? { localOnly: true } : undefined)
+        );
+        if (event?.id !== edition.id || scopedAtEditionTop || gen !== scopedPaintGen) return;
+        commitScopedPaint(edition, liveScopedIndex(index), gen, { preserveScroll: true });
+        if (!next) break;
+      }
+    } finally {
+      if (gen === scopedPaintGen || !scopedLevelExpanded) expandLevelBusy = false;
+    }
   }
 
   /** Dedup concurrent Douay seed loads — overlapping fills were flooding relays. */
@@ -1723,7 +1926,8 @@
   /**
    * Bible-typed / large / reading-plan editions: keep indexes in memory, paint one leaf.
    * Never adopt the whole tree into the reading pane.
-   * Stays on the edition cover until the user picks a ToC entry (or Continue / deep link).
+   * Whole-bible / plan roots stay on the edition cover until the user picks a ToC entry.
+   * A chapter opened as its own edition is itself the leaf, so its verses paint immediately.
    */
   async function fillScopedReading(edition: Event): Promise<boolean> {
     if (scopedFillPromise && scopedFillEditionId === edition.id) {
@@ -1735,6 +1939,8 @@
     sectionsLoading = true;
     scopedPaintIndex = null;
     scopedAtEditionTop = true;
+    scopedLevelExpanded = false;
+    expandLevelBusy = false;
     scopedPaintGen += 1;
     cancelTree();
     treeAbort = new AbortController();
@@ -1743,6 +1949,12 @@
       toc = buildIndexScopedToc(edition);
       paintScopedEditionTop(edition);
       readingBusy = false;
+      // Chapter opened as its own 30040: the root is the leaf, so paint verses now.
+      if (isLeafScopedEdition(edition) && !signal.aborted && event?.id === edition.id && reading) {
+        await paintScopedIndex(edition, edition, {
+          network: scopedPaintNeedsRelaySections(await editionHasLocalSeeds(edition))
+        });
+      }
 
       let tocRefreshTimer = 0;
       const refreshToc = (): void => {
@@ -1776,6 +1988,10 @@
         // Cover stays until ToC / Continue selects a leaf — only refresh an already-open day
         // when memory grew new children for it (avoid remount → scroll jump).
         scheduleScopedRepaint(edition, allowNetwork);
+        if (scopedAtEditionTop && scopedLevelExpanded) {
+          applyCoverPaint(edition);
+          void fillCoverChildren(edition);
+        }
         if (event?.id === edition.id) sectionsLoading = false;
         // Only leaf/day paints are expected to include verses. Intermediate indexes
         // (Introduction / testament) legitimately have no KIND.SECTION children — the old
@@ -1811,6 +2027,8 @@
               scopedPaintSetChanged(scopedPaintIndex)
             ) {
               scheduleScopedRepaint(edition, false);
+            } else if (scopedAtEditionTop && scopedLevelExpanded) {
+              applyCoverPaint(edition);
             }
           }
         });
@@ -1842,6 +2060,8 @@
                 scopedPaintSetChanged(scopedPaintIndex)
               ) {
                 scheduleScopedRepaint(edition, false);
+              } else if (scopedAtEditionTop && scopedLevelExpanded) {
+                applyCoverPaint(edition);
               }
             }
           });
@@ -2404,7 +2624,7 @@
   function paintEdition(target: Event): void {
     rememberEvents([target]);
     event = target;
-    superindexes = [];
+    superindexPaths = [];
     error = false;
     unreadable = false;
     textUnavailable = !hasPublicationSection(target);
@@ -2433,15 +2653,20 @@
   $effect(() => {
     const edition = event;
     if (!edition || edition.kind !== KIND.PUBLICATION) {
-      superindexes = [];
+      superindexPaths = [];
       return;
     }
-    const addr = eventAddress(edition);
+    const addr = reading ? readerFocusAddr : eventAddress(edition);
+    if (!addr) {
+      superindexPaths = [];
+      return;
+    }
     let cancelled = false;
-    void fetchSuperindexes(addr).then((parents) => {
+    superindexPaths = [];
+    void fetchSuperindexPaths(addr).then((paths) => {
       if (cancelled || event?.id !== edition.id) return;
-      rememberEvents(parents);
-      superindexes = parents;
+      rememberEvents(paths.flat());
+      superindexPaths = paths;
     });
     return () => {
       cancelled = true;
@@ -2481,6 +2706,8 @@
       paintEnd = 35;
       paintPinId = '';
       scopedPaintIndex = null;
+      scopedLevelExpanded = false;
+      expandLevelBusy = false;
       focusKey = '';
       commentFocusApplied = '';
       replyOpenId = null;
@@ -2727,7 +2954,7 @@
           (Number.isFinite(focus.pos) && focus.read));
       if (wantScopedCover) {
         await fillReadingSections(event);
-        if (event) paintScopedEditionTop(event);
+        if (event && !isLeafScopedEdition(event)) paintScopedEditionTop(event);
         appScrollTo({ top: 0, left: 0, behavior: 'auto' });
         return;
       }
@@ -3047,45 +3274,6 @@
     if (readingPane) pageFind.next(readingPane);
   }
 
-  /** Open the first leaf index (scoped) or first ToC part (linear). */
-  async function beginReadingFirstPart(): Promise<void> {
-    if (!event || !canRead) return;
-    const scopedToc = isIndexScopedEdition(event)
-      ? toc.length
-        ? toc
-        : buildIndexScopedToc(event)
-      : readerToc;
-    if (isIndexScopedEdition(event)) {
-      const open = pickScopedOpenIndex(event, scopedToc);
-      if (open) {
-        const addr = eventAddress(open).toLowerCase();
-        const entry =
-          scopedToc.find(
-            (e) =>
-              (e.id && e.id.toLowerCase() === open.id.toLowerCase()) ||
-              (e.address && e.address.toLowerCase() === addr)
-          ) ?? {
-            pos: 0,
-            title: sectionHeading(open),
-            address: eventAddress(open),
-            id: open.id,
-            depth: 1,
-            index: true,
-            kind: KIND.PUBLICATION,
-            event: open
-          };
-        await jumpTo(entry);
-        return;
-      }
-    }
-    const first = scopedToc.find((e) => !e.root && (e.event || e.address || e.id));
-    if (first) {
-      await jumpTo(first);
-      return;
-    }
-    tocOpen = true;
-  }
-
   /** Sticky ToC control: jump to the edition root / reading-pane top. */
   async function goToReadingTop(): Promise<void> {
     const root = readerToc.find((e) => e.root) ?? readerToc[0];
@@ -3100,6 +3288,18 @@
     appScrollTo({ top: 0, left: 0, behavior: 'smooth' });
   }
 
+  function jumpReaderParent(parent: Event): void {
+    const addr = eventAddress(parent).toLowerCase();
+    const entry = readerToc.find(
+      (item) => (item.address ?? '').toLowerCase() === addr || item.id === parent.id
+    );
+    if (entry) {
+      void jumpTo(entry);
+      return;
+    }
+    replace(`${publicationPath(parent)}?read=1`);
+  }
+
   async function jumpTo(entry: TocEntry): Promise<void> {
     tocOpen = false;
     if (!event || unreadable || !canRead) return;
@@ -3112,8 +3312,15 @@
         entry.id?.toLowerCase() === edition.id.toLowerCase() ||
         (entry.address ?? '').toLowerCase() === rootAddr;
       if (isRoot) {
-        paintScopedEditionTop(edition);
-        syncScopedReaderQuery(null);
+        if (isLeafScopedEdition(edition)) {
+          await paintScopedIndex(edition, edition, {
+            network: scopedPaintNeedsRelaySections(await editionHasLocalSeeds(edition))
+          });
+          syncScopedReaderQuery(edition);
+        } else {
+          paintScopedEditionTop(edition);
+          syncScopedReaderQuery(null);
+        }
         appScrollTo({ top: 0, left: 0, behavior: 'smooth' });
         return;
       }
@@ -3760,7 +3967,7 @@
             readingQueues={editionReadingQueues}
           />
         </EditionHeader>
-        <EditionSuperindexes parents={superindexes} />
+        <EditionSuperindexes paths={superindexPaths} />
         <div class="edition-actions">
           <ShelfActions publication={event} />
           {#if $session.pubkey}
@@ -3865,12 +4072,9 @@
       {#snippet emptyReadingHint()}
         <div class="reader-empty-hint" aria-live="polite">
           <p>
-            The publication can be read by navigating with the table of contents (button on the
-            bottom-right). Or click <strong>Begin reading</strong> to open the first part.
+            Choose a part from the contents in the reading pane, or open the table of contents
+            (button on the bottom-right).
           </p>
-          <button class="btn btn-primary" type="button" onclick={() => void beginReadingFirstPart()}
-            >Begin reading</button
-          >
         </div>
       {/snippet}
       <div class="reader-layout">
@@ -3976,11 +4180,66 @@
             </div>
           {/if}
           <div class="reading-sheet">
+          {#if reading && superindexPaths.length}
+            <div class="reading-content reader-ancestors-host">
+              <EditionSuperindexes
+                paths={superindexPaths}
+                openReader
+                onParent={(parent) => jumpReaderParent(parent)}
+              />
+            </div>
+          {:else if readerAncestors.length}
+            <nav class="reading-content edition-superindexes reader-ancestors" aria-label="Containing indexes">
+              <p class="edition-superindexes-label muted">In</p>
+              <ul class="edition-superindexes-list">
+                {#each readerAncestors as entry (tocEntryKey(entry))}
+                  <li>
+                    <button
+                      class="edition-inline-link reader-ancestor-link"
+                      type="button"
+                      onclick={() => void jumpTo(entry)}>{entry.title}</button
+                    >
+                  </li>
+                {/each}
+              </ul>
+            </nav>
+          {/if}
           {#if !editionRootPainted}
             {@render readerFind()}
           {/if}
-          {#each readerGroups as group (group.kind === 'bible' ? `bible-${group.verses[0]?.id}` : group.event.id)}
-            {#if group.kind === 'bible'}
+          {#if canExpandScopedLevel}
+            <div class="reading-content reader-expand-level-host">
+              <button
+                class="reader-expand-level"
+                type="button"
+                disabled={expandLevelBusy}
+                onclick={() => void toggleScopedLevelExpanded()}
+              >
+                {scopedLevelExpanded ? 'Collapse this level' : 'Expand this level'}
+              </button>
+              {#if expandLevelBusy}
+                <span class="muted reader-expand-level-busy">Loading…</span>
+              {/if}
+            </div>
+          {/if}
+          {#each readerGroups as group (group.kind === 'bible' ? `bible-${group.verses[0]?.id}` : group.kind === 'index-links' ? `links-${group.entries[0]?.address ?? group.entries[0]?.title}` : group.event.id)}
+            {#if group.kind === 'index-links'}
+              <nav class="reading-content reader-index-toc" aria-label="Contents of this part">
+                <ol>
+                  {#each group.entries as entry (tocEntryKey(entry))}
+                    <li>
+                      <button
+                        class="reader-index-toc-link"
+                        type="button"
+                        onclick={() => void jumpTo(entry)}
+                      >
+                        {entry.title}
+                      </button>
+                    </li>
+                  {/each}
+                </ol>
+              </nav>
+            {:else if group.kind === 'bible'}
               {@const verses = group.verses}
               <div class="reading-content bible-flow">
                 {#each verses as verse (verse.id)}
@@ -4433,7 +4692,7 @@
               </article>
             {/if}
           {/each}
-          {#if showEmptyReadingHint && paintedSections.length}
+          {#if showEmptyReadingHint && paintedSections.length && !paneNestedToc.length && !scopedLevelExpanded}
             <div class="reading-content">
               {@render emptyReadingHint()}
             </div>

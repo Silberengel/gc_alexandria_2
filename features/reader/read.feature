@@ -24,7 +24,8 @@ Feature: In-browser reader
     And I see a book-and-check control to mark the edition as read (kind 1985 l=read), with a count of distinct readers
     And that read mark is never shown as a list label chip or landing label
     And under the metadata I see People rows for who labeled, bookmarked, highlighted, or shelved it when any exist
-    And when this edition is a nested 30040 I see In links to its containing indexes (superindexes), nearest parent first
+    And when this edition is a nested 30040 I see In links to its containing indexes (superindexes), outermost first
+    And when that 30040 or a 30041 is contained by more than one index, the first containing path is shown as an In trail and the rest sit in an accordion
     And a People row Reading lists pubkeys whose kind 16374 queue includes this edition
     And the Labeled People row ignores l=read
     And when I am signed in I can add or remove list labels, bookshelf membership, and a bookmark for this edition
@@ -48,6 +49,36 @@ Feature: In-browser reader
     Then I see a "Read the publication" button
     And pressing it walks those nested indexes for leaf sections
     And when Mercury has no /meta tree for this naddr, Read skips /stream and walks the document stack (e.g. thecitadel) only
+
+  Scenario: Bible chapter opened as its own edition
+    Given a type=bible 30040 whose a-tags are verse 30041 sections and no nested 30040 indexes
+    When I open /publication/d/{d}/p/{npub}?read=1
+    Then the reading pane shows that chapter heading and its verse sections
+    And a verse deep link (?read=1&section=) paints the chapter that contains the verse
+
+  Scenario: Whole bible opens on a navigable cover
+    Given a type=bible edition whose children are nested 30040 indexes
+    When I open /publication/d/{d}/p/{npub}?read=1
+    Then the reading pane shows the edition cover
+    And the reading pane lists those nested indexes as links in a-tag order
+    And choosing one of those links opens that nested index
+    And the pane does not show a Begin reading button
+    And when a nested part is open, the top of the reading pane shows ancestor links outermost first
+    And choosing an ancestor link opens that parent part in the reading pane without the table of contents
+    And when that nested 30040 or 30041 is contained by more than one index, the reading pane shows the first containing path and an accordion for the rest
+
+  Scenario: Nested bible indexes show leaves and chapter links
+    Given a bible index whose children include nested 30040 indexes
+    When I open that index from the table of contents
+    Then the reading pane shows the index heading
+    And children of that index appear in a-tag order
+    And any direct 30041 leaves of that index appear as text
+    And nested 30040 indexes appear as accent-colored links in that same order
+    And a 30041 preface or interlude between nested indexes stays between those links
+    And choosing one of those links opens that nested index
+    And a subtle "Expand this level" control appears when those nested indexes are listed as links
+    And choosing Expand this level paints those linked indexes and their subsections and subchapters in the same reading pane
+    And collapsing that level restores the nested index links
 
   Scenario: Non-30041 sections are still readable
     Given a 30040 whose a-tags include 30818, 30817, 11, 30023, or other non-30040 kinds
