@@ -6398,7 +6398,7 @@ a.highlight-source-blurb:focus-visible {
   overflow: hidden;
   cursor: zoom-in;
   background: color-mix(in srgb, var(--border) 35%, transparent);
-  aspect-ratio: 16 / 8;
+  aspect-ratio: 16 / 9;
 }
 .profile-meta-frame .profile-meta-hero-banner .profile-meta-hero-media {
   /* Span full card width, including the ⋯ menu gutter (padding-right: 2.35rem). */

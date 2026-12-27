@@ -66,7 +66,7 @@
               aria-label={`View banner for ${title}`}
               onclick={() => openMediaViewer({ url: banner, title })}
             >
-              <img src={toNostrBuildThumbUrl(banner)} alt="" />
+              <img src={banner} alt="" />
             </button>
           {/if}
           {#if picture}
