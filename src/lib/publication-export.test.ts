@@ -26,7 +26,11 @@ vi.mock('./nostr/fetch', () => ({
 
 import { fetchByAddresses } from './nostr/fetch';
 import { mercuryPublicationExport } from './nostr/mercury';
-import { assemblePublicationDocument, blobForBrowserDownload } from './publication-export';
+import {
+  assemblePublicationDocument,
+  blobForBrowserDownload,
+  collectPublicationEventsForExport
+} from './publication-export';
 
 const pk = 'a'.repeat(64);
 
@@ -134,6 +138,30 @@ describe('assemblePublicationDocument', () => {
     expect(assembled.content).toContain('=== Chapter I');
     expect(assembled.content).toContain('Let us consider that our soul is like a castle.');
     expect(fetchByAddresses).toHaveBeenCalled();
+  });
+
+  it('treats trimmed address keys as already loaded during tree completion', async () => {
+    const root = ev({
+      id: '1'.repeat(64),
+      tags: [
+        ['d', 'my-book'],
+        ['title', 'My Book'],
+        ['a', `30041:${pk}:chapter-one `]
+      ]
+    });
+    const chapter = ev({
+      id: '2'.repeat(64),
+      kind: KIND.SECTION,
+      tags: [
+        ['d', 'chapter-one '],
+        ['title', 'Chapter One']
+      ],
+      content: 'Already loaded.'
+    });
+
+    const events = await collectPublicationEventsForExport(root, [chapter]);
+    expect(events.map((event) => event.id)).toEqual([chapter.id]);
+    expect(fetchByAddresses).not.toHaveBeenCalled();
   });
 });
 

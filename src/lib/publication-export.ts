@@ -92,8 +92,8 @@ async function completePublicationTree(root: Event, known: Event[]): Promise<Eve
   const out = uniqueNestedEvents(root, known);
   const haveIds = new Set<string>([root.id.toLowerCase(), ...out.map((e) => e.id.toLowerCase())]);
   const haveAddrs = new Set<string>([
-    eventAddress(root).toLowerCase(),
-    ...out.map((e) => eventAddress(e).toLowerCase())
+    addressKey(eventAddress(root)),
+    ...out.map((e) => addressKey(eventAddress(e)))
   ]);
 
   for (let depth = 0; depth < 8; depth++) {
@@ -127,7 +127,7 @@ async function completePublicationTree(root: Event, known: Event[]): Promise<Eve
       const id = event.id.toLowerCase();
       if (haveIds.has(id) || id === root.id.toLowerCase()) continue;
       haveIds.add(id);
-      haveAddrs.add(eventAddress(event).toLowerCase());
+      haveAddrs.add(addressKey(eventAddress(event)));
       out.push(event);
       added += 1;
     }
