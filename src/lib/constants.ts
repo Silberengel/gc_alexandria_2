@@ -11,6 +11,7 @@ export const APP_BUILD: string = __APP_BUILD__;
  * at build time to replace that value. Lists are comma-separated and replace
  * the whole list (they are not appended). `npm run dev` still calls Mercury at
  * `/mercury`; the Vite proxy target is the origin of `VITE_MERCURY_HTTP`.
+ * Publication filter and search fall back to `VITE_BOOKS_API_HTTP` when Mercury fails or returns nothing.
  */
 const env = import.meta.env;
 
@@ -19,6 +20,15 @@ export const MERCURY_WSS = viteString(env.VITE_MERCURY_WSS, 'wss://mercury-relay
 export const MERCURY_HTTP = import.meta.env.DEV
   ? '/mercury'
   : viteString(env.VITE_MERCURY_HTTP, 'https://mercury-relay.imwald.eu');
+
+/**
+ * Decent Newsroom Books API. Used when a Mercury publication read fails or returns nothing.
+ * Base already includes `/books/api`; paths are `/events/filter` and search routes.
+ */
+export const BOOKS_API_HTTP = viteString(
+  env.VITE_BOOKS_API_HTTP,
+  'https://decentnewsroom.com/books/api'
+);
 
 /**
  * AsciiDoctor the client calls for EPUB/PDF (`POST {url}/convert/{epub|pdf}`).

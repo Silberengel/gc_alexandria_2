@@ -1,5 +1,5 @@
 import type { Filter, Event } from 'nostr-tools';
-import { KIND, MERCURY_HTTP, MERCURY_WSS } from '../constants';
+import { BOOKS_API_HTTP, KIND, MERCURY_HTTP, MERCURY_WSS } from '../constants';
 import { ingestEvent } from './verify';
 import { cachePutMany } from './cache';
 import { noteEventSource } from './event-sources';
@@ -144,6 +144,20 @@ function searchHasQuery(query: Record<string, unknown>): boolean {
 /** After DNS/proxy failures, skip Mercury briefly so Vite and relays are not spammed. */
 const COOLDOWN_MS = 30_000;
 let unavailableUntil = 0;
+let booksUnavailableUntil = 0;
+
+/** Books API indexes publication indexes and sections only. */
+const BOOKS_DOCUMENT_KINDS = new Set<number>([KIND.PUBLICATION, KIND.SECTION]);
+
+const BOOKS_PUBLICATION_SEARCH_FIELDS = [
+  'q',
+  'title',
+  'author',
+  'language',
+  'subject',
+  'd',
+  'identifier'
+] as const;
 
 /** naddrs whose /meta|/toc|/stream returned 404 — do not re-hit for this session. */
 const missingPublicationTrees = new Set<string>();
@@ -154,6 +168,14 @@ function mercurySkipped(): boolean {
 
 function markMercuryDown(): void {
   unavailableUntil = Date.now() + COOLDOWN_MS;
+}
+
+function booksSkipped(): boolean {
+  return Date.now() < booksUnavailableUntil;
+}
+
+function markBooksDown(): void {
+  booksUnavailableUntil = Date.now() + COOLDOWN_MS;
 }
 
 /** Timeouts and caller aborts are expected under load — do not start the outage cooldown. */
@@ -180,11 +202,14 @@ export function isMercuryPublicationMissing(naddr: string): boolean {
 /** Test helper — clear session cooldowns and 404 cache. */
 export function resetMercuryClientState(): void {
   unavailableUntil = 0;
+  booksUnavailableUntil = 0;
   missingPublicationTrees.clear();
   mercuryChain = Promise.resolve();
+  booksChain = Promise.resolve();
 }
 
 let mercuryChain: Promise<unknown> = Promise.resolve();
+let booksChain: Promise<unknown> = Promise.resolve();
 
 async function mercuryRequest(
   path: string,
@@ -222,6 +247,165 @@ async function mercuryRequestOnce(
   }
 }
 
+function booksFallbackPath(path: string): string | null {
+  if (path === '/api/events/filter') return '/events/filter';
+  if (path === '/api/publications/search') return '/publications/search';
+  if (path === '/api/publications/sections/search') return '/publications/sections/search';
+  return null;
+}
+
+function mercuryStatusAllowsFallback(res: Response | null): boolean {
+  if (!res) return true;
+  return res.status === 429 || res.status >= 500;
+}
+
+function booksFilterBody(body: Record<string, unknown>): Record<string, unknown> | null {
+  const kinds = Array.isArray(body.kinds)
+    ? body.kinds.filter((k): k is number => typeof k === 'number' && BOOKS_DOCUMENT_KINDS.has(k))
+    : [];
+  if (!kinds.length) return null;
+  return { ...body, kinds };
+}
+
+function booksPublicationSearchBody(body: Record<string, unknown>): Record<string, unknown> | null {
+  const out: Record<string, unknown> = { limit: mercurySearchLimit(body) };
+  for (const key of BOOKS_PUBLICATION_SEARCH_FIELDS) {
+    const value = body[key];
+    if (typeof value === 'string' && value.trim()) out[key] = value.trim();
+  }
+  if (!out.identifier) {
+    const legacy = typeof body.i === 'string' ? body.i : typeof body.s === 'string' ? body.s : '';
+    if (legacy.trim()) out.identifier = legacy.trim();
+  }
+  // Live Books title matching drops exact full titles and title+q pairs; `q` finds those books.
+  if (typeof out.title === 'string') {
+    if (!out.q) out.q = out.title;
+    delete out.title;
+  }
+  const hasQuery = BOOKS_PUBLICATION_SEARCH_FIELDS.some(
+    (key) => key !== 'title' && typeof out[key] === 'string' && String(out[key]).length > 0
+  );
+  return hasQuery ? out : null;
+}
+
+function booksSectionSearchBody(body: Record<string, unknown>): Record<string, unknown> | null {
+  const q = typeof body.q === 'string' ? body.q.trim() : '';
+  if (q.length < 4) return null;
+  return { q, limit: mercurySearchLimit(body) };
+}
+
+function booksRequestBody(path: string, init?: RequestInit): string | null {
+  if (typeof init?.body !== 'string') return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(init.body);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const body = parsed as Record<string, unknown>;
+  const adapted =
+    path === '/api/events/filter'
+      ? booksFilterBody(body)
+      : path === '/api/publications/search'
+        ? booksPublicationSearchBody(body)
+        : booksSectionSearchBody(body);
+  return adapted ? JSON.stringify(adapted) : null;
+}
+
+async function booksRequestOnce(
+  path: string,
+  init?: RequestInit & { timeoutMs?: number }
+): Promise<Response | null> {
+  if (!gitcitadelReadsAllowed()) return null;
+  if (booksSkipped()) return null;
+  const fallbackPath = booksFallbackPath(path);
+  const body = booksRequestBody(path, init);
+  if (!fallbackPath || body == null) return null;
+  const timeoutMs = init?.timeoutMs ?? MERCURY_FETCH_TIMEOUT_MS;
+  const timeout = AbortSignal.timeout(timeoutMs);
+  const signal =
+    init?.signal != null ? AbortSignal.any([init.signal, timeout]) : timeout;
+  try {
+    const res = await fetch(`${trimSlash(BOOKS_API_HTTP)}${fallbackPath}`, {
+      method: init?.method ?? 'POST',
+      headers: init?.headers ?? JSON_HEADERS,
+      body,
+      signal
+    });
+    if (res.status === 429 || res.status === 500 || res.status === 502 || res.status === 503 || res.status === 504) {
+      markBooksDown();
+      return null;
+    }
+    return res;
+  } catch (err) {
+    if (!isAbortOrTimeout(err)) markBooksDown();
+    return null;
+  }
+}
+
+async function booksRequest(
+  path: string,
+  init?: RequestInit & { timeoutMs?: number }
+): Promise<Response | null> {
+  const run = booksChain.then(() => booksRequestOnce(path, init), () => booksRequestOnce(path, init));
+  booksChain = run.then(() => undefined, () => undefined);
+  return run;
+}
+
+/**
+ * Mercury first. On outage, timeout, or cooldown, the overlapping publication
+ * routes fall back to the Books API. A successful Mercury hit is kept.
+ */
+async function catalogRequest(
+  path: string,
+  init?: RequestInit & { timeoutMs?: number }
+): Promise<{ res: Response; source: string } | null> {
+  if (init?.signal?.aborted) return null;
+  let mercuryRes: Response | null = null;
+  if (!mercurySkipped()) {
+    mercuryRes = await mercuryRequest(path, init);
+    if (mercuryRes?.ok) return { res: mercuryRes, source: MERCURY_WSS };
+    if (mercuryRes && !mercuryStatusAllowsFallback(mercuryRes)) {
+      return { res: mercuryRes, source: MERCURY_WSS };
+    }
+  }
+  if (init?.signal?.aborted) return null;
+  if (!booksFallbackPath(path)) {
+    return mercuryRes ? { res: mercuryRes, source: MERCURY_WSS } : null;
+  }
+  const booksRes = await booksRequest(path, init);
+  if (!booksRes) return mercuryRes ? { res: mercuryRes, source: MERCURY_WSS } : null;
+  return { res: booksRes, source: BOOKS_API_HTTP };
+}
+
+/**
+ * Parse a catalog response. An empty Mercury list still asks the Books API,
+ * which sometimes carries publications Mercury does not.
+ */
+async function catalogEvents(
+  path: string,
+  init?: RequestInit & { timeoutMs?: number }
+): Promise<Event[]> {
+  const hit = await catalogRequest(path, init);
+  if (!hit?.res.ok) return [];
+  let events: Event[] = [];
+  try {
+    events = parseEvents(await hit.res.json(), hit.source);
+  } catch {
+    events = [];
+  }
+  if (events.length || hit.source !== MERCURY_WSS || !booksFallbackPath(path)) return events;
+  if (init?.signal?.aborted) return [];
+  const booksRes = await booksRequest(path, init);
+  if (!booksRes?.ok) return [];
+  try {
+    return parseEvents(await booksRes.json(), BOOKS_API_HTTP);
+  } catch {
+    return [];
+  }
+}
+
 export function isMercuryUnavailable(): boolean {
   return mercurySkipped();
 }
@@ -242,13 +426,11 @@ export async function mercuryFilter(filter: Filter): Promise<Event[]> {
         if (Array.isArray(v) && v.length) body[key] = v;
       }
     }
-    const res = await mercuryRequest('/api/events/filter', {
+    const events = await catalogEvents('/api/events/filter', {
       method: 'POST',
       headers: JSON_HEADERS,
       body: JSON.stringify(body)
     });
-    if (!res?.ok) return [];
-    const events = parseEvents(await res.json());
     void cachePutMany(events).catch(() => {});
     return events;
   } catch {
@@ -280,17 +462,11 @@ function mercurySearchBody(
 
 export async function mercuryPublicationSearch(query: Record<string, unknown>): Promise<Event[]> {
   if (!searchHasQuery(query)) return [];
-  const res = await mercuryRequest('/api/publications/search', {
+  return catalogEvents('/api/publications/search', {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify(mercurySearchBody(query))
   });
-  if (!res?.ok) return [];
-  try {
-    return parseEvents(await res.json());
-  } catch {
-    return [];
-  }
 }
 
 /**
@@ -320,17 +496,11 @@ export async function mercuryWikiSearch(query: Record<string, unknown>): Promise
 export async function mercurySectionSearch(query: Record<string, unknown>): Promise<Event[]> {
   const q = typeof query.q === 'string' ? query.q.trim() : '';
   if (q.length < 4) return [];
-  const res = await mercuryRequest('/api/publications/sections/search', {
+  return catalogEvents('/api/publications/sections/search', {
     method: 'POST',
     headers: JSON_HEADERS,
     body: JSON.stringify(mercurySearchBody(query, { q }))
   });
-  if (!res?.ok) return [];
-  try {
-    return parseEvents(await res.json());
-  } catch {
-    return [];
-  }
 }
 
 export async function mercurySuggest(q: string): Promise<string[]> {

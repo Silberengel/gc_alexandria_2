@@ -274,9 +274,10 @@ export async function fetchByAddress(
     if (dValues.length) filter['#d'] = dValues.slice(0, 12);
     const pick = (events: Event[]) =>
       pickBestAddressable(events, parsed.kind, parsed.pubkey.toLowerCase());
-    // Citadel-only books: skip Mercury so a hung/empty /filter cannot stall the a-tag walk.
-    const relaysOnly = opts?.relaysOnly === true || isMercuryUnavailable();
-    const relayTimeout = relaysOnly ? 8_000 : 4_000;
+    // Citadel-only books: skip catalog HTTP so a hung/empty /filter cannot stall the a-tag walk.
+    // A Mercury cooldown still runs mercuryFilter, which falls back to the Books API.
+    const relaysOnly = opts?.relaysOnly === true;
+    const relayTimeout = relaysOnly || isMercuryUnavailable() ? 8_000 : 4_000;
     // Keep tag/naddr hints; constrainRelays drops foreign hosts when Outboxes is off.
     const primaryHints = opts?.hintRelays ?? [];
     const primaryScope = withPreferredRelays(

@@ -22,15 +22,16 @@ describe('mercury unavailable cooldown', () => {
     const first = await mercuryFilter({ kinds: [30040], limit: 1 });
     expect(first).toEqual([]);
     expect(isMercuryUnavailable()).toBe(true);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    // Mercury fails, then the Books API fallback is tried.
+    expect(fetch).toHaveBeenCalledTimes(2);
 
     const second = await mercuryFilter({ kinds: [30040], limit: 1 });
     expect(second).toEqual([]);
-    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledTimes(2);
 
     vi.advanceTimersByTime(30_000);
     await mercuryFilter({ kinds: [30040], limit: 1 });
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(4);
   });
 
   it('skips HTTP when the filter has no document kinds', async () => {
@@ -52,9 +53,10 @@ describe('mercury unavailable cooldown', () => {
     const { mercuryFilter, isMercuryUnavailable } = await import('./mercury');
     expect(await mercuryFilter({ kinds: [30040], limit: 1 })).toEqual([]);
     expect(isMercuryUnavailable()).toBe(false);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    await mercuryFilter({ kinds: [30040], limit: 1 });
+    // Abort does not cool Mercury down; the publication filter still tries the Books API.
     expect(fetch).toHaveBeenCalledTimes(2);
+    await mercuryFilter({ kinds: [30040], limit: 1 });
+    expect(fetch).toHaveBeenCalledTimes(4);
 
     vi.resetModules();
     const timeout = Object.assign(new Error('timeout'), { name: 'TimeoutError' });
@@ -76,8 +78,11 @@ describe('mercury unavailable cooldown', () => {
     );
     const { mercuryFilter } = await import('./mercury');
     await mercuryFilter({ kinds: [30040, 30045, 1], limit: 10 });
-    expect(fetch).toHaveBeenCalledTimes(1);
-    const body = JSON.parse((fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]?.body as string);
+    const mercuryCall = (fetch as ReturnType<typeof vi.fn>).mock.calls.find(
+      (c) => !String(c[0]).includes('decentnewsroom.com')
+    );
+    expect(mercuryCall).toBeTruthy();
+    const body = JSON.parse(mercuryCall?.[1]?.body as string);
     expect(body.kinds).toEqual([30040]);
   });
 });
@@ -99,6 +104,7 @@ describe('mercury HTTP 500 cooldown', () => {
     const first = await mercuryFilter({ kinds: [30023], limit: 1 });
     expect(first).toEqual([]);
     expect(isMercuryUnavailable()).toBe(true);
+    // Long-form is Mercury-only, so a 500 does not call the Books API.
     expect(fetch).toHaveBeenCalledTimes(1);
     await mercuryFilter({ kinds: [30023], limit: 1 });
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -192,13 +198,113 @@ describe('mercury typed search body', () => {
     await mercuryWikiSearch({ q: 'x', d: 'solo' });
 
     const fetchMock = fetch as ReturnType<typeof vi.fn>;
-    expect(fetchMock).toHaveBeenCalledTimes(3);
-    const bodies = fetchMock.mock.calls.map((c) =>
+    const mercuryCalls = fetchMock.mock.calls.filter((c) => !String(c[0]).includes('decentnewsroom.com'));
+    expect(mercuryCalls).toHaveLength(3);
+    const bodies = mercuryCalls.map((c) =>
       JSON.parse(String((c[1] as RequestInit | undefined)?.body))
     );
     expect(bodies[0]).toMatchObject({ q: 'ab', title: 'Ab', limit: 100 });
     expect(bodies[1]).toMatchObject({ q: 'abcd', d: 'ch1', limit: 100 });
     expect(bodies[2]).toMatchObject({ title: 'Monte', limit: 100 });
+  });
+});
+
+describe('Books API fallback', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('uses a Books API array when Mercury filter is down', async () => {
+    const { finalizeEvent, generateSecretKey } = await import('nostr-tools');
+    const event = finalizeEvent(
+      { kind: 30040, created_at: 1, tags: [['d', 'pg1'], ['title', 'Book']], content: '' },
+      generateSecretKey()
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('decentnewsroom.com')) {
+          return new Response(JSON.stringify([event]), { status: 200 });
+        }
+        return new Response('down', { status: 503 });
+      })
+    );
+    const { mercuryFilter, resetMercuryClientState } = await import('./mercury');
+    resetMercuryClientState();
+    const hits = await mercuryFilter({ kinds: [30040], '#d': ['pg1'], limit: 1 });
+    expect(hits.map((e) => e.id)).toEqual([event.id]);
+    const urls = (fetch as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+    expect(urls.some((u) => u.includes('/mercury/api/events/filter') || u.includes('/api/events/filter'))).toBe(
+      true
+    );
+    expect(urls.some((u) => u.includes('decentnewsroom.com/books/api/events/filter'))).toBe(true);
+  });
+
+  it('asks the Books API when Mercury returns an empty list', async () => {
+    const { finalizeEvent, generateSecretKey } = await import('nostr-tools');
+    const event = finalizeEvent(
+      { kind: 30040, created_at: 1, tags: [['d', 'only-on-books'], ['title', 'Other book']], content: '' },
+      generateSecretKey()
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('decentnewsroom.com')) {
+          return new Response(JSON.stringify([event]), { status: 200 });
+        }
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      })
+    );
+    const { mercuryFilter, resetMercuryClientState } = await import('./mercury');
+    resetMercuryClientState();
+    const hits = await mercuryFilter({ kinds: [30040], '#d': ['only-on-books'], limit: 1 });
+    expect(hits.map((e) => e.id)).toEqual([event.id]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps Mercury hits and does not ask the Books API', async () => {
+    const { finalizeEvent, generateSecretKey } = await import('nostr-tools');
+    const event = finalizeEvent(
+      { kind: 30040, created_at: 1, tags: [['d', 'on-mercury'], ['title', 'Mercury book']], content: '' },
+      generateSecretKey()
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ data: [event] }), { status: 200 }))
+    );
+    const { mercuryFilter, resetMercuryClientState } = await import('./mercury');
+    resetMercuryClientState();
+    const hits = await mercuryFilter({ kinds: [30040], limit: 1 });
+    expect(hits.map((e) => e.id)).toEqual([event.id]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('rewrites publication search for the Books API after a Mercury timeout', async () => {
+    const timeout = Object.assign(new Error('timeout'), { name: 'TimeoutError' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('decentnewsroom.com')) {
+          return new Response(JSON.stringify([]), { status: 200 });
+        }
+        throw timeout;
+      })
+    );
+    const { mercuryPublicationSearch, resetMercuryClientState } = await import('./mercury');
+    resetMercuryClientState();
+    await mercuryPublicationSearch({ q: 'Domestic medicine', title: 'Domestic medicine', T: 'book', limit: 5 });
+    const booksCall = (fetch as ReturnType<typeof vi.fn>).mock.calls.find((c) =>
+      String(c[0]).includes('decentnewsroom.com/books/api/publications/search')
+    );
+    expect(booksCall).toBeTruthy();
+    expect(JSON.parse(String((booksCall?.[1] as RequestInit).body))).toEqual({
+      limit: 5,
+      q: 'Domestic medicine'
+    });
   });
 });
 

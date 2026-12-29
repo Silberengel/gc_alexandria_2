@@ -6,7 +6,7 @@ Acceptance tests in [`features/`](features/) are the product contract.
 
 ## Features
 
-- **Catalog** — Shelves, nested bookshelves, subjects, labels, and search over Mercury, relays, and Brainstorm (NIP-50)
+- **Catalog** — Shelves, nested bookshelves, subjects, labels, and search over Mercury, the Books API fallback, relays, and Brainstorm (NIP-50)
 - **Reader** — Edition pages with a table of contents; AsciiDoc, Djot, and Markdown; highlights (kind 9802)
 - **Export** — EPUB, PDF, and AsciiDoc
 - **Wiki and specs** — Kind 30818 and 30817, versions, wikilinks, NIP-54 deference
@@ -42,6 +42,7 @@ The SPA calls these HTTP services. Browser requests stay same-origin where noted
 | Sidecar | Browser path | Upstream | Env |
 |---|---|---|---|
 | Mercury catalog | `/mercury` in `npm run dev`; `https://mercury-relay.imwald.eu` in production | Mercury HTTP API | `VITE_MERCURY_HTTP` (dev proxy origin). Seed export uses `MERCURY_URL` (default `http://127.0.0.1:4000`) |
+| Books API fallback | `https://decentnewsroom.com/books/api` | Publication filter and search when Mercury fails or returns nothing | `VITE_BOOKS_API_HTTP` |
 | AsciiDoctor EPUB/PDF | `/api/asciidoctor` | `https://imwald.eu/api/asciidoctor` (`POST …/convert/{epub\|pdf}`) | `VITE_ASCIIDOCTOR_SERVER_URL` for a direct client URL. `npm run dev` proxy: `VITE_ASCIIDOCTOR_PROXY_TARGET` (default `https://imwald.eu`; local Wikistr `http://127.0.0.1:8091`) |
 | Open Graph cards | `/api/og-preview` | `https://blog.imwald.eu/og-preview/` | `VITE_OG_PREVIEW_URL` for a direct client URL. Dev proxy: `VITE_OG_PREVIEW_PROXY_TARGET` |
 | GIF search | `/api/gifs/` | `https://gifs.nostr.build/api/v1` | `VITE_GIFS_NOSTR_BUILD_API_BASE`. Proxy key: `GIFS_NOSTR_BUILD_API_KEY` (`gnb_…`, same as imwald-android `gifs.nostr.build.apiKey`) in `.env` and the prod compose env. The proxy adds `Authorization: Bearer` and strips Origin |
