@@ -86,6 +86,28 @@ export default defineConfig(({ mode }) => {
     ''
   ).trim();
 
+  // EPUB/PDF: jumble's public sidecar, same as production Apache. Local Wikistr
+  // uses http://127.0.0.1:8091 (sidecar routes are /convert/*, not /api/asciidoctor).
+  const asciidoctorProxyRaw = (
+    fileEnv.VITE_ASCIIDOCTOR_PROXY_TARGET ||
+    fileEnv.ASCIIDOCTOR_PROXY_TARGET ||
+    ''
+  ).trim();
+  let asciidoctorTarget = 'https://jumble.imwald.eu';
+  let asciidoctorLocalSidecar = false;
+  if (asciidoctorProxyRaw) {
+    try {
+      const parsed = new URL(asciidoctorProxyRaw);
+      asciidoctorTarget = parsed.origin;
+      asciidoctorLocalSidecar =
+        parsed.port === '8091' ||
+        ((parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
+          !parsed.pathname.includes('asciidoctor'));
+    } catch {
+      asciidoctorTarget = 'https://jumble.imwald.eu';
+    }
+  }
+
   return {
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
@@ -206,11 +228,16 @@ export default defineConfig(({ mode }) => {
           });
         }
       },
-      // Wikistr AsciiDoctor sidecar (EPUB/PDF). Server routes are /convert/*.
+      // Wikistr AsciiDoctor sidecar (EPUB/PDF). Jumble serves /api/asciidoctor/convert/*;
+      // a local sidecar on :8091 serves /convert/*.
       '/api/asciidoctor': {
-        target: 'http://127.0.0.1:8091',
+        target: asciidoctorTarget,
         changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api\/asciidoctor/, ''),
+        agent: asciidoctorTarget.startsWith('https:') ? ipv4Https : undefined,
+        timeout: 120_000,
+        proxyTimeout: 120_000,
+        rewrite: (path) =>
+          asciidoctorLocalSidecar ? path.replace(/^\/api\/asciidoctor/, '') : path,
         configure: (proxy) => {
           proxy.on('error', (err, _req, res) => {
             const msg = err instanceof Error ? err.message : String(err);

@@ -48,6 +48,8 @@ Feature: Publication and wiki card metadata
     And Language and Topics share one row when either is present
     And the Details accordion stacks label-above-value on a narrow screen so long ids and relay URLs wrap without horizontal scroll
     And Details has a heart reaction count button, a bookmark/pin toggle beside it, a download icon, and a more menu to copy the pointer, download the file, and open the event on njump.me or jumble.imwald.eu
+    And the download icon opens Download as a file, EPUB, and PDF, with File as the assembled AsciiDoc book
+    And File, EPUB, and PDF include nested 30040 subchapters and their sections, not only the edition's top-level headings
     And that copied naddr or nevent always includes the relay the event was found on (then stack defaults)
     And a non-URL source string is a plain source label
     And shelf and Read actions are grouped separately from those labels

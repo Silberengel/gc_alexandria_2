@@ -25,15 +25,29 @@ function safeFilename(title: string, extension: string): string {
   return `${base}.${extension}`;
 }
 
+/**
+ * Chrome treats `application/pdf` blob URLs as inline documents. After the
+ * async Asciidoctor conversion the click is no longer a user gesture, so the
+ * PDF viewer saves the blob UUID instead of `a.download`. An opaque type
+ * forces a normal file download that keeps the publication filename.
+ */
+export function blobForBrowserDownload(filename: string, blob: Blob): Blob {
+  if (filename.toLowerCase().endsWith('.pdf') || blob.type === 'application/pdf') {
+    return new Blob([blob], { type: 'application/octet-stream' });
+  }
+  return blob;
+}
+
 function downloadBlob(filename: string, blob: Blob): void {
-  const url = URL.createObjectURL(blob);
+  const url = URL.createObjectURL(blobForBrowserDownload(filename, blob));
   const a = document.createElement('a');
   a.href = url;
   a.download = filename;
+  a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 function assembleFromEvents(rootIndex: Event, events: Event[]): AssembledPublicationAsciidoc {
@@ -54,25 +68,52 @@ function assembleFromEvents(rootIndex: Event, events: Event[]): AssembledPublica
   return assembled;
 }
 
-/** Walk a/e tags when Mercury export is empty and the page has no corpus yet. */
-async function fetchPublicationTreeByWalking(root: Event): Promise<Event[]> {
-  const out: Event[] = [];
-  const seen = new Set<string>([root.id, eventAddress(root)]);
-  let frontier: Event[] = [root];
+function addressKey(coordinate: string): string {
+  return coordinate.trim().toLowerCase();
+}
 
-  for (let depth = 0; depth < 8 && frontier.length; depth++) {
+function uniqueNestedEvents(root: Event, events: Event[]): Event[] {
+  const out: Event[] = [];
+  const seen = new Set<string>([root.id.toLowerCase()]);
+  for (const event of events) {
+    const id = event.id?.toLowerCase();
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    out.push(event);
+  }
+  return out;
+}
+
+/**
+ * Fill any a/e refs still missing after Mercury `/export` or the page corpus.
+ * Nested 30040s are required to reach subchapters; a flat 30041 list is not enough.
+ */
+async function completePublicationTree(root: Event, known: Event[]): Promise<Event[]> {
+  const out = uniqueNestedEvents(root, known);
+  const haveIds = new Set<string>([root.id.toLowerCase(), ...out.map((e) => e.id.toLowerCase())]);
+  const haveAddrs = new Set<string>([
+    eventAddress(root).toLowerCase(),
+    ...out.map((e) => eventAddress(e).toLowerCase())
+  ]);
+
+  for (let depth = 0; depth < 8; depth++) {
+    const indexes = [root, ...out.filter((e) => e.kind === KIND.PUBLICATION)];
     const addrs: string[] = [];
     const ids: string[] = [];
-    for (const ev of frontier) {
-      for (const ref of orderedPublicationRefsFromIndex(ev)) {
+    const requestedAddrs = new Set<string>();
+    const requestedIds = new Set<string>();
+    for (const index of indexes) {
+      for (const ref of orderedPublicationRefsFromIndex(index)) {
         if (ref.type === 'a') {
-          if (seen.has(ref.coordinate)) continue;
-          seen.add(ref.coordinate);
+          const key = addressKey(ref.coordinate);
+          if (haveAddrs.has(key) || requestedAddrs.has(key)) continue;
+          requestedAddrs.add(key);
           addrs.push(ref.coordinate);
         } else {
-          if (seen.has(ref.eventId)) continue;
-          seen.add(ref.eventId);
-          ids.push(ref.eventId);
+          const id = ref.eventId.trim().toLowerCase();
+          if (!id || haveIds.has(id) || requestedIds.has(id)) continue;
+          requestedIds.add(id);
+          ids.push(id);
         }
       }
     }
@@ -81,9 +122,16 @@ async function fetchPublicationTreeByWalking(root: Event): Promise<Event[]> {
       addrs.length ? fetchByAddresses(addrs, 4) : Promise.resolve([] as Event[]),
       ids.length ? fetchByIds(ids) : Promise.resolve([] as Event[])
     ]);
-    const batch = [...byAddr, ...byId];
-    out.push(...batch);
-    frontier = batch.filter((e) => e.kind === KIND.PUBLICATION);
+    let added = 0;
+    for (const event of [...byAddr, ...byId]) {
+      const id = event.id.toLowerCase();
+      if (haveIds.has(id) || id === root.id.toLowerCase()) continue;
+      haveIds.add(id);
+      haveAddrs.add(eventAddress(event).toLowerCase());
+      out.push(event);
+      added += 1;
+    }
+    if (!added) break;
   }
 
   return out;
@@ -91,24 +139,28 @@ async function fetchPublicationTreeByWalking(root: Event): Promise<Event[]> {
 
 /**
  * Prefer Mercury `/export`, then already-loaded page events, then an a/e walk.
+ * Always complete missing nested indexes so subchapters are not dropped.
  */
 export async function collectPublicationEventsForExport(
   root: Event,
   seedEvents: Event[] = []
 ): Promise<Event[]> {
+  let collected: Event[] = [];
   try {
     const naddr = naddrFor(root);
     const fromMercury = await mercuryPublicationExport(naddr);
-    const nested = fromMercury.filter((e) => e.id !== root.id);
-    if (nested.length > 0) return nested;
+    collected = fromMercury.filter((e) => e.id !== root.id);
   } catch {
     // fall through
   }
 
-  const seeded = seedEvents.filter((e) => e.id !== root.id);
-  if (seeded.length > 0) return seeded;
+  if (!collected.length) {
+    collected = seedEvents.filter((e) => e.id !== root.id);
+  } else if (seedEvents.length) {
+    collected = uniqueNestedEvents(root, [...collected, ...seedEvents]);
+  }
 
-  return fetchPublicationTreeByWalking(root);
+  return completePublicationTree(root, collected);
 }
 
 async function downloadAssembled(

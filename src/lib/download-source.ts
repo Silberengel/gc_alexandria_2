@@ -42,7 +42,7 @@ export function canDownloadEventSource(event: Event): boolean {
   ) {
     return Boolean(event.content?.trim());
   }
-  // Publication indexes may carry a short body; empty indexes use assembled export instead.
+  // Readable publications assemble the book; a short index body is not the download file.
   if (event.kind === KIND.PUBLICATION) return Boolean(event.content?.trim());
   return false;
 }

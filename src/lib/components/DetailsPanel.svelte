@@ -3,7 +3,6 @@
   import { replaceableCoord } from '$lib/nostr/replaceable';
   import { eventSources } from '$lib/nostr/event-sources';
   import {
-    canDownloadEventSource,
     downloadDetailsEventFile,
     showsDetailsDownloadButton
   } from '$lib/download-source';
@@ -38,6 +37,7 @@
   import { uniqueAppHandlers } from '$lib/app-handlers';
   import { muteState, filterMuted } from '$lib/mute';
   import { hasPublicationSection } from '$lib/metadata';
+  import { placeMenuPanel, type MenuPlacement } from '$lib/menu-placement';
 
   type EditRevision = {
     edit: Event;
@@ -52,7 +52,7 @@
     event: Event;
     /** Extra sources known at the call site (merged with tracked provenance). */
     found?: string | string[];
-    /** When set, offer EPUB / PDF / Asciidoc download in the ⋯ menu. */
+    /** When set, offer EPUB / PDF download beside the assembled book file. */
     getSeedEvents?: () => Event[];
     canExport?: boolean;
     /** NIP-89 kind-31990 handlers that advertise this work / kind (not social responses). */
@@ -165,8 +165,7 @@
 
   const formats: { format: PublicationDownloadFormat; label: string }[] = [
     { format: 'epub', label: 'EPUB' },
-    { format: 'pdf', label: 'PDF' },
-    { format: 'adoc', label: 'Asciidoc' }
+    { format: 'pdf', label: 'PDF' }
   ];
 
   let busy = $state<PublicationDownloadFormat | 'source' | null>(null);
@@ -178,13 +177,81 @@
       ? 'EPUB'
       : busy === 'pdf'
         ? 'PDF'
-        : busy === 'adoc'
-          ? 'Asciidoc'
-          : busy === 'source'
-            ? 'file'
-            : null
+        : busy === 'source'
+          ? 'file'
+          : null
   );
   const showDownloadButton = $derived(showsDetailsDownloadButton(event.kind));
+  /** Readable publications offer File / EPUB / PDF from the download icon. */
+  const showPublicationDownloadMenu = $derived(event.kind === KIND.PUBLICATION && canExport);
+
+  let downloadMenuOpen = $state(false);
+  let downloadMenuRoot: HTMLDivElement | undefined = $state();
+  let downloadMenuPanel: HTMLUListElement | undefined = $state();
+  let downloadPlace: MenuPlacement = $state({
+    side: 'end',
+    up: false,
+    top: 0,
+    left: 0,
+    maxHeight: 280
+  });
+
+  function refreshDownloadPlace(measured?: { width: number; height: number }): void {
+    if (!downloadMenuRoot) return;
+    downloadPlace = placeMenuPanel(downloadMenuRoot, measured);
+  }
+
+  function refineDownloadPlace(): void {
+    if (!downloadMenuRoot || !downloadMenuPanel) return;
+    const rect = downloadMenuPanel.getBoundingClientRect();
+    if (rect.width < 8 || rect.height < 8) return;
+    refreshDownloadPlace({ width: Math.ceil(rect.width), height: Math.ceil(rect.height) });
+  }
+
+  function closeDownloadMenu(): void {
+    downloadMenuOpen = false;
+  }
+
+  function toggleDownloadMenu(e: MouseEvent): void {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!downloadMenuOpen) refreshDownloadPlace();
+    downloadMenuOpen = !downloadMenuOpen;
+  }
+
+  function onDownloadMenuClick(e: MouseEvent): void {
+    const item = (e.target as HTMLElement | null)?.closest?.('.menu-item');
+    if (!item) return;
+    queueMicrotask(closeDownloadMenu);
+  }
+
+  $effect(() => {
+    if (!downloadMenuOpen) return;
+    const onDoc = (e: PointerEvent) => {
+      if (downloadMenuRoot && !downloadMenuRoot.contains(e.target as Node)) closeDownloadMenu();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeDownloadMenu();
+    };
+    const onReposition = () => {
+      refineDownloadPlace();
+    };
+    document.addEventListener('pointerdown', onDoc);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onReposition);
+    window.addEventListener('scroll', onReposition, true);
+    const tick = requestAnimationFrame(() => {
+      refineDownloadPlace();
+      requestAnimationFrame(refineDownloadPlace);
+    });
+    return () => {
+      cancelAnimationFrame(tick);
+      document.removeEventListener('pointerdown', onDoc);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onReposition);
+      window.removeEventListener('scroll', onReposition, true);
+    };
+  });
 
   async function onExport(format: PublicationDownloadFormat): Promise<void> {
     if (!canExport || busy || republishing) return;
@@ -204,10 +271,8 @@
     busy = 'source';
     error = null;
     try {
-      if (canDownloadEventSource(event)) {
-        downloadDetailsEventFile(event);
-      } else if (canExport) {
-        // Empty 30040 index — assemble the book as AsciiDoc.
+      if (canExport && event.kind === KIND.PUBLICATION) {
+        // Assembled book file — same pipeline as EPUB/PDF, saved as AsciiDoc.
         await exportPublicationDownload(event, 'adoc', getSeedEvents?.() ?? []);
       } else {
         downloadDetailsEventFile(event);
@@ -371,24 +436,94 @@
           </svg>
         </button>
         {#if showDownloadButton}
-          <button
-            class="btn btn-icon icon-action-btn details-download"
-            type="button"
-            aria-label="Download"
-            title="Download"
-            disabled={!!busy || republishing}
-            onclick={() => void onDownloadSource()}
-          >
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-              <path
-                d="M12 4.5v10.2M8.2 11.2 12 15l3.8-3.8M5.5 18.5h13"
-                stroke="currentColor"
-                stroke-width="1.75"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </button>
+          {#if showPublicationDownloadMenu}
+            <div
+              class="menu-wrap details-download-menu"
+              class:event-more-menu-open={downloadMenuOpen}
+              bind:this={downloadMenuRoot}
+            >
+              <button
+                class="btn btn-icon icon-action-btn details-download"
+                type="button"
+                aria-label="Download"
+                title="Download"
+                aria-expanded={downloadMenuOpen}
+                aria-haspopup="menu"
+                disabled={!!busy || republishing}
+                onclick={toggleDownloadMenu}
+              >
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                  <path
+                    d="M12 4.5v10.2M8.2 11.2 12 15l3.8-3.8M5.5 18.5h13"
+                    stroke="currentColor"
+                    stroke-width="1.75"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </button>
+              {#if downloadMenuOpen}
+                <ul
+                  class="menu-panel menu-panel-fixed"
+                  bind:this={downloadMenuPanel}
+                  style={`top:${downloadPlace.top}px;left:${downloadPlace.left}px;max-height:${downloadPlace.maxHeight}px;overflow-y:auto`}
+                  role="menu"
+                  onclick={onDownloadMenuClick}
+                  onkeydown={(e) => {
+                    if (e.key === 'Escape') {
+                      e.preventDefault();
+                      closeDownloadMenu();
+                    }
+                  }}
+                >
+                  <li class="menu-heading" role="presentation">Download</li>
+                  <li role="none">
+                    <button
+                      class="menu-item"
+                      type="button"
+                      role="menuitem"
+                      disabled={!!busy || republishing}
+                      onclick={() => void onDownloadSource()}
+                    >
+                      {busy === 'source' ? 'Downloading…' : 'Download as a file'}
+                    </button>
+                  </li>
+                  {#each formats as opt (opt.format)}
+                    <li role="none">
+                      <button
+                        class="menu-item"
+                        type="button"
+                        role="menuitem"
+                        disabled={!!busy || republishing}
+                        onclick={() => void onExport(opt.format)}
+                      >
+                        {busy === opt.format ? `Exporting ${opt.label}…` : opt.label}
+                      </button>
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </div>
+          {:else}
+            <button
+              class="btn btn-icon icon-action-btn details-download"
+              type="button"
+              aria-label="Download"
+              title="Download"
+              disabled={!!busy || republishing}
+              onclick={() => void onDownloadSource()}
+            >
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+                <path
+                  d="M12 4.5v10.2M8.2 11.2 12 15l3.8-3.8M5.5 18.5h13"
+                  stroke="currentColor"
+                  stroke-width="1.75"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                />
+              </svg>
+            </button>
+          {/if}
         {/if}
         <CopyPointerButton {event} class="details-more-menu">
           {#snippet after()}
