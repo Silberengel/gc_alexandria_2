@@ -5,6 +5,7 @@
   import { scheduleDeletionSweep } from './lib/deletions';
   import { currentNavKey, trackNavChange } from './lib/nav-history';
   import { appScrollTo, observeAppScrollInsets, setAppScrollRoot } from './lib/app-scroll';
+  import { closeChromeMenu } from './lib/stores/chrome-menu';
   import { session } from './lib/stores/session';
   import MediaViewer from './lib/components/MediaViewer.svelte';
   import RawEventViewer from './lib/components/RawEventViewer.svelte';
@@ -100,6 +101,7 @@
     void $location;
     void $querystring;
     trackNavChange(currentNavKey());
+    closeChromeMenu();
   });
 
   onMount(() => {

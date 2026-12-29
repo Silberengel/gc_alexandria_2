@@ -18,8 +18,8 @@ Feature: Top bar and search
     And when I am not signed in Contact is omitted from the top bar
     And I see sign-in or my signed-in userbadge
     And I do not see compose, events, or visualize controls
-    And on a narrow screen the brand and session share the first row while nav sits on the row below
-    And on a narrow screen the signed-in badge shows the profile picture without the display name
+    And on a narrow screen the top bar keeps the brand, a Menu control, and the search bar; nav links open from Menu
+    And on a narrow screen the signed-in footer badge shows the profile picture without the display name
     And on a very wide screen the top bar is one row: brand, tabs, search, then session
 
   Scenario: Top bar auto-hides in the publication reader

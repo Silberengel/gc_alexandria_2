@@ -7,7 +7,8 @@ Feature: Mobile-first layout
   Scenario: One layout at every width
     When I open the site at a phone width
     Then each page is a usable single column
-    And the top bar stacks cleanly: brand and session on the first row, nav links on the next, search full-width when shown
+    And on a narrow screen the top bar keeps the brand, a Menu control, and the search bar; section links sit in the Menu accordion
+    And on a narrow screen the site footer keeps Menu, Back, Go to top, and the profile picture or Sign in; other footer controls sit in the Menu accordion
     And primary actions and comment threads do not require the page itself to scroll horizontally
     And edition headers and the Details accordion wrap without forcing page-wide horizontal scroll
     And each shelf may scroll horizontally inside its own shelf-bar in full view
