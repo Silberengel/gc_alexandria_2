@@ -59,6 +59,9 @@
   const singular = $derived(catalogHubSingular(kind));
   const createHref = $derived(catalogHubComposeHref(kind));
   const createLabel = $derived(catalogHubCreateLabel(kind));
+  /** NKBIP-01 curated publications spec (kind 30817). */
+  const PUBLICATION_SPEC_HREF =
+    '#/spec/naddr1qvzqqqrcvypzplfq3m5v3u5r0q9f255fdeyz8nyac6lagssx8zy4wugxjs8ajf7pqywhwumn8ghj7mt9wf3h2une94ex2mrp0yhxjmthv9kxgtn9w5q3qamnwvaz7tmwdaehgu3wd3skueqprdmhxue69uhhg6r9vd5hgctyv4kzumn0wd68yvfwvdhk6qqgde4ky6ts95crzte0525';
 
   const params = $derived(new URLSearchParams($querystring ?? ''));
   const fromFromQuery = $derived(parseAuthorResultScope(params.get('from')));
@@ -185,6 +188,11 @@
   <div class="wiki-hub-hero">
     <h1 class="wiki-hub-title">{title}</h1>
     <p class="wiki-hub-tagline muted">{tagline}</p>
+    {#if kind === KIND.PUBLICATION}
+      <p class="muted wiki-hub-create-hint">
+        <a href={PUBLICATION_SPEC_HREF} use:link>Curated Publications specification: NKBIP-01</a>
+      </p>
+    {/if}
     <form class="wiki-hub-search search-form" onsubmit={onSubmit}>
       <span class="search-form-control">
         <input

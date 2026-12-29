@@ -32,6 +32,10 @@ Feature: Routes
       | /contact                     | Contact when signed in; otherwise redirects to /    |
     Then that is the path for that surface
 
+  Scenario: Publications hub links the publication spec
+    When I open /publications
+    Then I see a text link labeled "Curated Publications specification: NKBIP-01"
+
   Scenario: Path deep-links open the hash SPA
     When another site links to https://host/publication/naddr/{naddr} or /publication/{naddr} without a #/
     Then the app rewrites to /#/publication/{naddr} before the router mounts
