@@ -1,12 +1,7 @@
+import { BLOSSOM_PRESET_SERVERS } from './constants';
 import { cleanTrackingUrl } from './clean-url';
 
-export const BLOSSOM_PRESET_SERVERS = [
-  'https://0x0.oslim.dev',
-  'https://blossom.band',
-  'https://blossom.primal.net',
-  'https://nostr.media',
-  'https://blossom.nostr.build',
-] as const;
+export { BLOSSOM_PRESET_SERVERS };
 
 const SHA256_HEX = /^[a-f0-9]{64}$/;
 const HEX_PUBKEY = /^[a-f0-9]{64}$/;

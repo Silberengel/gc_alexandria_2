@@ -4,15 +4,15 @@
 # Container listens on 127.0.0.1:9071 (see docker-compose.prod.yml).
 #
 # The SPA talks to Nostr relays and Mercury HTTPS directly. `/api/asciidoctor` is
-# proxied for EPUB/PDF export (Wikistr sidecar — same layout as jumble).
+# proxied for EPUB/PDF export (Wikistr sidecar on imwald.eu).
 
 ProxyPreserveHost On
 ProxyRequests Off
 
-# EPUB/PDF export — Wikistr AsciiDoctor (same path as jumble).
-# Prefer jumble's public sidecar; swap to http://127.0.0.1:8091/ if you run Wikistr locally.
-ProxyPass        /api/asciidoctor/ https://jumble.imwald.eu/api/asciidoctor/
-ProxyPassReverse /api/asciidoctor/ https://jumble.imwald.eu/api/asciidoctor/
+# EPUB/PDF export — Wikistr AsciiDoctor on imwald.eu.
+# Swap to http://127.0.0.1:8091/ if you run Wikistr locally.
+ProxyPass        /api/asciidoctor/ https://imwald.eu/api/asciidoctor/
+ProxyPassReverse /api/asciidoctor/ https://imwald.eu/api/asciidoctor/
 
 # Open Graph previews POST /api/og-preview — handled inside the container
 # (nginx → blog.imwald.eu/og-preview/). Leave on the catch-all below.

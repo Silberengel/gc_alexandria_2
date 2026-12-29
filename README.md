@@ -33,7 +33,23 @@ TypeScript, Svelte 5, `nostr-tools` (no NDK).
 
 Unpack `dist/` on any host. The site origin is not compiled in.
 
-Relays and pubkeys default to the values in `src/lib/constants.ts`. Set the `VITE_` variable next to a value to replace it. Leave it unset to keep the default. Lists are comma-separated and replace the whole list. `npm run dev` proxies Mercury at `/mercury` and EPUB/PDF conversion at `/api/asciidoctor`.
+Relays, Blossom presets, the Pomegranate coordinator, and pubkeys default to the values in `src/lib/constants.ts`. Set the `VITE_` variable next to a value to replace it. Leave it unset to keep the default. Lists are comma-separated and replace the whole list.
+
+### Sidecars
+
+The SPA calls these HTTP services. Browser requests stay same-origin where noted; the host or Vite proxy forwards them.
+
+| Sidecar | Browser path | Upstream | Env |
+|---|---|---|---|
+| Mercury catalog | `/mercury` in `npm run dev`; `https://mercury-relay.imwald.eu` in production | Mercury HTTP API | `VITE_MERCURY_HTTP` (dev proxy origin). Seed export uses `MERCURY_URL` (default `http://127.0.0.1:4000`) |
+| AsciiDoctor EPUB/PDF | `/api/asciidoctor` | `https://imwald.eu/api/asciidoctor` (`POST …/convert/{epub\|pdf}`) | `VITE_ASCIIDOCTOR_SERVER_URL` for a direct client URL. `npm run dev` proxy: `VITE_ASCIIDOCTOR_PROXY_TARGET` (default `https://imwald.eu`; local Wikistr `http://127.0.0.1:8091`) |
+| Open Graph cards | `/api/og-preview` | `https://blog.imwald.eu/og-preview/` | `VITE_OG_PREVIEW_URL` for a direct client URL. Dev proxy: `VITE_OG_PREVIEW_PROXY_TARGET` |
+| GIF search | `/api/gifs/` | `https://gifs.nostr.build/api/v1` | `VITE_GIFS_NOSTR_BUILD_API_BASE`. Proxy key: `GIFS_NOSTR_BUILD_API_KEY` (`gnb_…`, same as imwald-android `gifs.nostr.build.apiKey`) in `.env` and the prod compose env. The proxy adds `Authorization: Bearer` and strips Origin |
+| LanguageTool | `https://imwald.eu/api/languagetool/v2/check` | same | none |
+| LibreTranslate | `https://imwald.eu/api/translate` | same | none |
+| Pomegranate login | `https://auth.njump.me` | same | `VITE_POMEGRANATE_COORDINATOR_URL` |
+
+Blossom presets (`VITE_BLOSSOM_PRESET_SERVERS`): `https://0x0.oslim.dev`, `https://blossom.band`, `https://blossom.primal.net`, `https://nostr.media`, `https://blossom.nostr.build`.
 
 ### Seeds
 
@@ -58,15 +74,10 @@ Without the shard files, the manifest still names them, so the reader treats tha
 - Fall back to `index.html` for `/publication/`, `/wiki/`, `/spec/`, `/article/`, `/search`, `/p/`, `/booklists`, `/settings`, `/about`, `/contact`, `/start`, Douay paths such as `/luke/9`, and King James paths such as `/kjv/john/3`. The app rewrites them to `/#/…`.
 - `/seeds/` and `/assets/` must 404 when missing. A shard that returns `index.html` is parsed as verse data.
 - `Cache-Control: no-cache` on `index.html`, `sw.js`, and `/seeds/manifest.json`. Long cache on the shard files (`?v=` is already on those URLs).
-- EPUB and PDF use `VITE_ASCIIDOCTOR_SERVER_URL` when set. Otherwise proxy `/api/asciidoctor/`. `npm run dev` sends that path to jumble's public sidecar; set `VITE_ASCIIDOCTOR_PROXY_TARGET=http://127.0.0.1:8091` to use a local Wikistr converter.
-- Open Graph cards POST to `/api/og-preview` (proxied to unfold `blog.imwald.eu/og-preview/`).
-- GIF Search (gifs.nostr.build) uses same-origin `/api/gifs/`. Set `GIFS_NOSTR_BUILD_API_KEY`
-  (`gnb_…`, same as imwald-android `gifs.nostr.build.apiKey`) in `.env` for `npm run dev`
-  and in the prod compose env. The proxy adds `Authorization: Bearer` and strips Origin.
+- Proxy the sidecar paths in the table above: `/api/asciidoctor/`, `/api/og-preview`, and `/api/gifs/`.
 
 ## Related
 
 - `gc-alexandria` — previous library client
 - `gc_index_relay` — Mercury catalog HTTP API
-- `jumble` — Imwald web client
 - `imwald-android` — companion app

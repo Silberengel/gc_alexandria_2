@@ -2,6 +2,7 @@ import { argon2idAsync } from '@noble/hashes/argon2'
 import { bytesToHex } from '@noble/hashes/utils'
 import { verifyEvent, type Event } from 'nostr-tools'
 import { SimplePool } from 'nostr-tools/pool'
+import { POMEGRANATE_COORDINATOR_URL } from './constants'
 
 /**
  * Pomegranate (FROST NIP-46 via a central + operators) — web client.
@@ -12,7 +13,7 @@ import { SimplePool } from 'nostr-tools/pool'
  * `data/pomegranate/*`; keep both in sync.
  */
 
-export const POMEGRANATE_DEFAULT_COORDINATOR_URL = 'https://auth.njump.me'
+export const POMEGRANATE_DEFAULT_COORDINATOR_URL = POMEGRANATE_COORDINATOR_URL
 
 /**
  * Google OAuth web client id used by {@link POMEGRANATE_DEFAULT_COORDINATOR_URL}

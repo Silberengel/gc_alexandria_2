@@ -33,7 +33,7 @@ Feature: Comments, threads, and ratings
     And those lookups use the social stack plus document relays and, when signed in, my inbox and outbox
     And when Trust filter is on and scores hydrated, comments, quotes, and highlights from authors below the minimum are hidden (self and follows never; unknown-rank follows-of-follows soft-pass)
     When I am reading a section
-    Then the bottom of that section has a more menu with highlight, copy pointer, njump.me, jumble.imwald.eu, and comment actions
+    Then the bottom of that section has a more menu with highlight, copy pointer, njump.me, and comment actions
     And that copy pointer embeds the relay the event was found on when known
     And there is no horizontal rule above those controls
     When I open Comments from that menu

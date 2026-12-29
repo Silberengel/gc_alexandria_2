@@ -6,11 +6,11 @@ export const APP_VERSION: string = __APP_VERSION__;
 export const APP_BUILD: string = __APP_BUILD__;
 
 /**
- * Relays and pubkeys below keep these addresses when the matching `VITE_`
- * variable is unset. Set the variable at build time to replace that value.
- * Lists are comma-separated and replace the whole list (they are not appended).
- * `npm run dev` still calls Mercury at `/mercury`; the Vite proxy target is
- * the origin of `VITE_MERCURY_HTTP`.
+ * Relays, Blossom presets, the Pomegranate coordinator, and pubkeys below keep
+ * these addresses when the matching `VITE_` variable is unset. Set the variable
+ * at build time to replace that value. Lists are comma-separated and replace
+ * the whole list (they are not appended). `npm run dev` still calls Mercury at
+ * `/mercury`; the Vite proxy target is the origin of `VITE_MERCURY_HTTP`.
  */
 const env = import.meta.env;
 
@@ -36,6 +36,21 @@ export const ASCIIDOCTOR_SERVER_URL =
  */
 export const OG_PREVIEW_URL =
   (import.meta.env.VITE_OG_PREVIEW_URL as string | undefined)?.trim() || '/api/og-preview';
+
+/** Default Blossom upload/fetch hosts. User kind-10063 servers are tried first. */
+export const BLOSSOM_PRESET_SERVERS = viteList(env.VITE_BLOSSOM_PRESET_SERVERS, [
+  'https://0x0.oslim.dev',
+  'https://blossom.band',
+  'https://blossom.primal.net',
+  'https://nostr.media',
+  'https://blossom.nostr.build'
+]);
+
+/** Pomegranate FROST / Google login coordinator. */
+export const POMEGRANATE_COORDINATOR_URL = viteString(
+  env.VITE_POMEGRANATE_COORDINATOR_URL,
+  'https://auth.njump.me'
+);
 
 export const THIRD_PARTY_RELAYS = viteList(env.VITE_THIRD_PARTY_RELAYS, [
   'wss://nostr.land',

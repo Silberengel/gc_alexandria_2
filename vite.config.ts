@@ -86,14 +86,14 @@ export default defineConfig(({ mode }) => {
     ''
   ).trim();
 
-  // EPUB/PDF: jumble's public sidecar, same as production Apache. Local Wikistr
+  // EPUB/PDF: imwald.eu public sidecar, same as production Apache. Local Wikistr
   // uses http://127.0.0.1:8091 (sidecar routes are /convert/*, not /api/asciidoctor).
   const asciidoctorProxyRaw = (
     fileEnv.VITE_ASCIIDOCTOR_PROXY_TARGET ||
     fileEnv.ASCIIDOCTOR_PROXY_TARGET ||
     ''
   ).trim();
-  let asciidoctorTarget = 'https://jumble.imwald.eu';
+  let asciidoctorTarget = 'https://imwald.eu';
   let asciidoctorLocalSidecar = false;
   if (asciidoctorProxyRaw) {
     try {
@@ -104,7 +104,7 @@ export default defineConfig(({ mode }) => {
         ((parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
           !parsed.pathname.includes('asciidoctor'));
     } catch {
-      asciidoctorTarget = 'https://jumble.imwald.eu';
+      asciidoctorTarget = 'https://imwald.eu';
     }
   }
 
@@ -228,7 +228,7 @@ export default defineConfig(({ mode }) => {
           });
         }
       },
-      // Wikistr AsciiDoctor sidecar (EPUB/PDF). Jumble serves /api/asciidoctor/convert/*;
+      // Wikistr AsciiDoctor sidecar (EPUB/PDF). imwald.eu serves /api/asciidoctor/convert/*;
       // a local sidecar on :8091 serves /convert/*.
       '/api/asciidoctor': {
         target: asciidoctorTarget,
