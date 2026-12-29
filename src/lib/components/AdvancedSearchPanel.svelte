@@ -56,9 +56,9 @@
     title: string;
     author: string;
     d: string;
-    T: string;
-    s: string;
-    i: string;
+    identifier: string;
+    language: string;
+    subject: string;
     limit: number;
   };
 
@@ -68,9 +68,9 @@
       title: '',
       author: '',
       d: '',
-      T: '',
-      s: '',
-      i: '',
+      identifier: '',
+      language: '',
+      subject: '',
       limit: ADVANCED_SEARCH_MAX_LIMIT
     };
   }
@@ -80,9 +80,9 @@
   let mercuryTitle = $state('');
   let mercuryAuthor = $state('');
   let mercuryD = $state('');
-  let mercuryT = $state('');
-  let mercuryS = $state('');
-  let mercuryI = $state('');
+  let mercuryIdentifier = $state('');
+  let mercuryLanguage = $state('');
+  let mercurySubject = $state('');
   let mercuryLimit = $state(ADVANCED_SEARCH_MAX_LIMIT);
   /** Per-endpoint drafts so Publications / Sections / Wiki fields stay exclusive. */
   let mercuryDrafts = $state<Record<MercurySearchTarget, MercuryDraft>>({
@@ -95,10 +95,15 @@
   let error = $state('');
 
   const mercuryQMin = $derived(mercuryMinQLength(mercuryTarget));
+  const showMercuryTitle = $derived(mercuryTarget === 'publications');
   const showMercuryAuthor = $derived(mercuryTarget === 'publications');
-  const showMercuryS = $derived(mercuryTarget === 'publications' || mercuryTarget === 'wiki');
-  const showMercuryI = $derived(mercuryTarget === 'publications' || mercuryTarget === 'wiki');
-  const mercuryQRequired = $derived(mercuryQMin > 0);
+  const showMercuryD = $derived(mercuryTarget === 'publications');
+  const showMercuryIdentifier = $derived(mercuryTarget === 'publications' || mercuryTarget === 'wiki');
+  const showMercuryLanguage = $derived(mercuryTarget === 'publications');
+  const showMercurySubject = $derived(mercuryTarget === 'publications');
+  const mercuryQRequired = $derived(
+    mercuryQMin > 0 && !(mercuryTarget === 'wiki' && mercuryIdentifier.trim().length >= mercuryQMin)
+  );
 
   function snapshotMercuryDraft(): MercuryDraft {
     return {
@@ -106,9 +111,9 @@
       title: mercuryTitle,
       author: mercuryAuthor,
       d: mercuryD,
-      T: mercuryT,
-      s: mercuryS,
-      i: mercuryI,
+      identifier: mercuryIdentifier,
+      language: mercuryLanguage,
+      subject: mercurySubject,
       limit: mercuryLimit
     };
   }
@@ -118,9 +123,9 @@
     mercuryTitle = draft.title;
     mercuryAuthor = draft.author;
     mercuryD = draft.d;
-    mercuryT = draft.T;
-    mercuryS = draft.s;
-    mercuryI = draft.i;
+    mercuryIdentifier = draft.identifier;
+    mercuryLanguage = draft.language;
+    mercurySubject = draft.subject;
     mercuryLimit = draft.limit;
   }
 
@@ -208,12 +213,12 @@
     const target = normalizeMercuryTarget(m.target);
     const draft: MercuryDraft = {
       q: m.q ?? '',
-      title: m.title ?? '',
-      author: m.author ?? '',
+      title: m.title ?? m.T ?? '',
+      author: m.author ?? m.N ?? '',
       d: m.d ?? '',
-      T: m.T ?? '',
-      s: m.s ?? '',
-      i: m.i ?? m.identifier ?? '',
+      identifier: m.identifier ?? m.i ?? m.s ?? '',
+      language: m.language ?? '',
+      subject: m.subject ?? '',
       limit: clampAdvancedLimit(f.limit ?? ADVANCED_SEARCH_MAX_LIMIT)
     };
     mercuryTarget = target;
@@ -349,19 +354,21 @@
     persistMercuryDraft();
     const mercury: MercurySearchFields = { target: mercuryTarget };
     if (mercuryQ.trim()) mercury.q = mercuryQ.trim();
-    if (mercuryTitle.trim()) mercury.title = mercuryTitle.trim();
+    if (showMercuryTitle && mercuryTitle.trim()) mercury.title = mercuryTitle.trim();
     if (showMercuryAuthor && mercuryAuthor.trim()) mercury.author = mercuryAuthor.trim();
-    if (mercuryD.trim()) mercury.d = mercuryD.trim();
-    if (mercuryT.trim()) mercury.T = mercuryT.trim();
-    if (showMercuryS && mercuryS.trim()) mercury.s = mercuryS.trim();
-    if (showMercuryI && mercuryI.trim()) mercury.i = mercuryI.trim();
+    if (showMercuryD && mercuryD.trim()) mercury.d = mercuryD.trim();
+    if (showMercuryIdentifier && mercuryIdentifier.trim()) mercury.identifier = mercuryIdentifier.trim();
+    if (showMercuryLanguage && mercuryLanguage.trim()) mercury.language = mercuryLanguage.trim();
+    if (showMercurySubject && mercurySubject.trim()) mercury.subject = mercurySubject.trim();
 
     const minQ = mercuryMinQLength(mercuryTarget);
-    if (minQ > 0 && (mercury.q?.length ?? 0) < minQ) {
+    const wikiIdentOk =
+      mercuryTarget === 'wiki' && (mercury.identifier?.length ?? 0) >= minQ;
+    if (minQ > 0 && (mercury.q?.length ?? 0) < minQ && !wikiIdentOk) {
       error =
         mercuryTarget === 'sections'
           ? 'Sections search needs a query of at least 4 characters.'
-          : 'Wiki search needs a query of at least 2 characters.';
+          : 'Wiki search needs a query or identifier of at least 2 characters.';
       return null;
     }
 
@@ -596,14 +603,13 @@
         </legend>
         <p class="muted advanced-search-hint">
           {#if mercuryTarget === 'publications'}
-            Kind 30040 indexes — <code>d</code>/<code>T</code>/<code>N</code>/<code>s</code>/<code>i</code>
-            plus <code>title</code>/<code>author</code>.
+            Kind 30040 indexes — <code>q</code>, <code>title</code>, <code>author</code>,
+            <code>d</code>, <code>identifier</code>, <code>language</code>, <code>subject</code>.
           {:else if mercuryTarget === 'sections'}
-            Kind 30041 sections — body search requires <code>q</code> (min 4 chars), plus
-            <code>d</code>/<code>T</code>/<code>title</code>.
+            Kind 30041 sections — body and title search requires <code>q</code> (min 4 chars).
           {:else}
-            Kinds 30817 (spec) and 30818 (wiki) — content search requires <code>q</code> (min 2
-            chars), plus <code>d</code>/<code>T</code>/<code>s</code>/<code>i</code>/<code>title</code>.
+            Kind 30818 wiki — content and metadata search requires <code>q</code> (min 2
+            chars), or <code>identifier</code>.
           {/if}
         </p>
         <div class="advanced-search-row">
@@ -632,20 +638,22 @@
               {/if}
             </span>
           </label>
-          <label class="advanced-search-field">
-            <span>title</span>
-            <span class="advanced-search-field-control">
-              <input type="text" bind:value={mercuryTitle} autocomplete="off" />
-              {#if mercuryTitle}
-                <button
-                  type="button"
-                  class="advanced-search-field-clear"
-                  aria-label="Clear title"
-                  onclick={() => (mercuryTitle = '')}
-                >×</button>
-              {/if}
-            </span>
-          </label>
+          {#if showMercuryTitle}
+            <label class="advanced-search-field">
+              <span>title</span>
+              <span class="advanced-search-field-control">
+                <input type="text" bind:value={mercuryTitle} autocomplete="off" />
+                {#if mercuryTitle}
+                  <button
+                    type="button"
+                    class="advanced-search-field-clear"
+                    aria-label="Clear title"
+                    onclick={() => (mercuryTitle = '')}
+                  >×</button>
+                {/if}
+              </span>
+            </label>
+          {/if}
           {#if showMercuryAuthor}
             <label class="advanced-search-field">
               <span>author</span>
@@ -662,66 +670,70 @@
               </span>
             </label>
           {/if}
-          <label class="advanced-search-field">
-            <span>d</span>
-            <span class="advanced-search-field-control">
-              <input type="text" bind:value={mercuryD} placeholder="d-tag" autocomplete="off" />
-              {#if mercuryD}
-                <button
-                  type="button"
-                  class="advanced-search-field-clear"
-                  aria-label="Clear d"
-                  onclick={() => (mercuryD = '')}
-                >×</button>
-              {/if}
-            </span>
-          </label>
-          <label class="advanced-search-field">
-            <span>T</span>
-            <span class="advanced-search-field-control">
-              <input type="text" bind:value={mercuryT} placeholder="#T type" autocomplete="off" />
-              {#if mercuryT}
-                <button
-                  type="button"
-                  class="advanced-search-field-clear"
-                  aria-label="Clear T"
-                  onclick={() => (mercuryT = '')}
-                >×</button>
-              {/if}
-            </span>
-          </label>
-          {#if showMercuryS}
+          {#if showMercuryD}
             <label class="advanced-search-field">
-              <span>s</span>
+              <span>d</span>
               <span class="advanced-search-field-control">
-                <input type="text" bind:value={mercuryS} placeholder="#s source URL" autocomplete="off" />
-                {#if mercuryS}
+                <input type="text" bind:value={mercuryD} placeholder="d-tag" autocomplete="off" />
+                {#if mercuryD}
                   <button
                     type="button"
                     class="advanced-search-field-clear"
-                    aria-label="Clear s"
-                    onclick={() => (mercuryS = '')}
+                    aria-label="Clear d"
+                    onclick={() => (mercuryD = '')}
                   >×</button>
                 {/if}
               </span>
             </label>
           {/if}
-          {#if showMercuryI}
+          {#if showMercuryIdentifier}
             <label class="advanced-search-field">
-              <span>i</span>
+              <span>identifier</span>
               <span class="advanced-search-field-control">
                 <input
                   type="text"
-                  bind:value={mercuryI}
-                  placeholder="#i id (e.g. gutenberg:1184)"
+                  bind:value={mercuryIdentifier}
+                  placeholder="URL or id (e.g. gutenberg:1184)"
                   autocomplete="off"
                 />
-                {#if mercuryI}
+                {#if mercuryIdentifier}
                   <button
                     type="button"
                     class="advanced-search-field-clear"
-                    aria-label="Clear i"
-                    onclick={() => (mercuryI = '')}
+                    aria-label="Clear identifier"
+                    onclick={() => (mercuryIdentifier = '')}
+                  >×</button>
+                {/if}
+              </span>
+            </label>
+          {/if}
+          {#if showMercuryLanguage}
+            <label class="advanced-search-field">
+              <span>language</span>
+              <span class="advanced-search-field-control">
+                <input type="text" bind:value={mercuryLanguage} placeholder="en" autocomplete="off" />
+                {#if mercuryLanguage}
+                  <button
+                    type="button"
+                    class="advanced-search-field-clear"
+                    aria-label="Clear language"
+                    onclick={() => (mercuryLanguage = '')}
+                  >×</button>
+                {/if}
+              </span>
+            </label>
+          {/if}
+          {#if showMercurySubject}
+            <label class="advanced-search-field">
+              <span>subject</span>
+              <span class="advanced-search-field-control">
+                <input type="text" bind:value={mercurySubject} placeholder="subject slug" autocomplete="off" />
+                {#if mercurySubject}
+                  <button
+                    type="button"
+                    class="advanced-search-field-clear"
+                    aria-label="Clear subject"
+                    onclick={() => (mercurySubject = '')}
                   >×</button>
                 {/if}
               </span>

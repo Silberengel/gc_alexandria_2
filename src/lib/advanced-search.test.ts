@@ -128,18 +128,24 @@ describe('advanced search encode/parse', () => {
     expect(buildMercurySearchBody({ target: 'wiki', q: 'a' }, 10)).toBeNull();
     expect(buildMercurySearchBody({ target: 'wiki', q: 'no', title: 'Nostr' }, 5)).toEqual({
       limit: 5,
-      q: 'no',
-      title: 'Nostr'
+      q: 'no'
+    });
+    expect(buildMercurySearchBody({ target: 'wiki', identifier: 'pg1342' }, 5)).toEqual({
+      limit: 5,
+      identifier: 'pg1342'
     });
     expect(buildMercurySearchBody({ target: 'sections', q: 'abc' }, 10)).toBeNull();
     expect(buildMercurySearchBody({ target: 'sections', q: 'abcd', d: 'ch1' }, 8)).toEqual({
       limit: 8,
-      q: 'abcd',
-      d: 'ch1'
+      q: 'abcd'
     });
     expect(
       buildMercurySearchBody({ target: 'publications', identifier: 'gutenberg:1' }, 10)
-    ).toEqual({ limit: 10, i: 'gutenberg:1' });
+    ).toEqual({ limit: 10, identifier: 'gutenberg:1' });
+    expect(buildMercurySearchBody({ target: 'publications', i: 'gutenberg:1' }, 10)).toEqual({
+      limit: 10,
+      identifier: 'gutenberg:1'
+    });
     expect(mercuryHasQuery({ target: 'wiki', author: 'Ada' })).toBe(false);
     expect(mercuryHasQuery({ target: 'publications', author: 'Ada' })).toBe(true);
   });

@@ -203,9 +203,9 @@ describe('mercury typed search body', () => {
     const bodies = mercuryCalls.map((c) =>
       JSON.parse(String((c[1] as RequestInit | undefined)?.body))
     );
-    expect(bodies[0]).toMatchObject({ q: 'ab', title: 'Ab', limit: 100 });
-    expect(bodies[1]).toMatchObject({ q: 'abcd', d: 'ch1', limit: 100 });
-    expect(bodies[2]).toMatchObject({ title: 'Monte', limit: 100 });
+    expect(bodies[0]).toEqual({ q: 'ab', limit: 100 });
+    expect(bodies[1]).toEqual({ q: 'abcd', limit: 100 });
+    expect(bodies[2]).toEqual({ title: 'Monte', limit: 100 });
   });
 });
 
@@ -363,5 +363,36 @@ describe('parsePublicationStreamNdjson', () => {
     const events = parsePublicationStreamNdjson(text);
     expect(events.map((e) => e.id)).toEqual([a.id, b.id]);
     expect(events[1]?.kind).toBe(30023);
+  });
+});
+
+describe('mercurySuggest', () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('reads titles from the live { data: hint[] } payload', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: [
+                { title: 'Monte Cristo', d: 'monte-cristo' },
+                { title: '', d: 'count-of-monte-cristo' }
+              ]
+            }),
+            { status: 200 }
+          )
+      )
+    );
+    const { mercurySuggest, resetMercuryClientState } = await import('./mercury');
+    resetMercuryClientState();
+    expect(await mercurySuggest('monte')).toEqual(['Monte Cristo', 'count-of-monte-cristo']);
   });
 });

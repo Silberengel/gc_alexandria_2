@@ -115,8 +115,8 @@ const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/
 
 /**
  * Fields that count as a non-empty Mercury typed query.
- * Advanced Search UI only exposes the documented subset per target; general
- * search may still pass legacy `language` / `subject` bodies.
+ * Live publication search uses `title` / `author` / `identifier`; legacy
+ * `T` / `N` / `s` / `i` still count so older callers keep working.
  */
 const SEARCH_FIELDS = [
   'q',
@@ -139,6 +139,83 @@ const MERCURY_STREAM_BODY_TIMEOUT_MS = 8_000;
 
 function searchHasQuery(query: Record<string, unknown>): boolean {
   return SEARCH_FIELDS.some((key) => typeof query[key] === 'string' && String(query[key]).trim().length > 0);
+}
+
+function trimQueryField(query: Record<string, unknown>, key: string): string {
+  const value = query[key];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function firstQueryField(query: Record<string, unknown>, keys: string[]): string {
+  for (const key of keys) {
+    const value = trimQueryField(query, key);
+    if (value) return value;
+  }
+  return '';
+}
+
+/** Live Mercury publication search body (`title` / `author` / `identifier`). */
+function mercuryPublicationSearchBody(query: Record<string, unknown>): Record<string, unknown> {
+  const body: Record<string, unknown> = { limit: mercurySearchLimit(query) };
+  const q = trimQueryField(query, 'q');
+  if (q) body.q = q;
+  const title = firstQueryField(query, ['title', 'T']);
+  if (title) body.title = title;
+  const author = firstQueryField(query, ['author', 'N']);
+  if (author) body.author = author;
+  for (const key of ['language', 'subject', 'd'] as const) {
+    const value = trimQueryField(query, key);
+    if (value) body[key] = value;
+  }
+  const identifier = firstQueryField(query, ['identifier', 'i', 's']);
+  if (identifier) body.identifier = identifier;
+  return body;
+}
+
+/** Live Mercury wiki search body (`q` and optional `identifier`). */
+function mercuryWikiSearchBody(
+  query: Record<string, unknown>,
+  q: string
+): Record<string, unknown> {
+  const body: Record<string, unknown> = { limit: mercurySearchLimit(query) };
+  if (q) body.q = q;
+  const identifier = firstQueryField(query, ['identifier', 'i', 's']);
+  if (identifier) body.identifier = identifier;
+  return body;
+}
+
+/** Live Mercury section search body (`q` only). */
+function mercurySectionSearchBody(query: Record<string, unknown>, q: string): Record<string, unknown> {
+  return { q, limit: mercurySearchLimit(query) };
+}
+
+function firstHintText(row: { title?: unknown; d?: unknown }): string {
+  const title = typeof row.title === 'string' ? row.title.trim() : '';
+  if (title) return title;
+  return typeof row.d === 'string' ? row.d.trim() : '';
+}
+
+function suggestHints(payload: unknown): string[] {
+  if (!payload || typeof payload !== 'object') return [];
+  const rows = Array.isArray((payload as { data?: unknown }).data)
+    ? (payload as { data: unknown[] }).data
+    : Array.isArray((payload as { suggestions?: unknown }).suggestions)
+      ? (payload as { suggestions: unknown[] }).suggestions
+      : [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const row of rows) {
+    const hint =
+      typeof row === 'string'
+        ? row.trim()
+        : row && typeof row === 'object'
+          ? firstHintText(row as { title?: unknown; d?: unknown })
+          : '';
+    if (!hint || seen.has(hint)) continue;
+    seen.add(hint);
+    out.push(hint);
+  }
+  return out;
 }
 
 /** After DNS/proxy failures, skip Mercury briefly so Vite and relays are not spammed. */
@@ -469,29 +546,12 @@ function mercurySearchLimit(query: Record<string, unknown>): number {
   return Math.min(100, Number(query.limit) || 100);
 }
 
-/**
- * POST body for a Mercury typed search. Spread fields first, then force
- * clamped `limit` (and trimmed `q` when provided) so caller values cannot
- * undo validation.
- */
-function mercurySearchBody(
-  query: Record<string, unknown>,
-  opts?: { q?: string }
-): Record<string, unknown> {
-  const body: Record<string, unknown> = { ...query, limit: mercurySearchLimit(query) };
-  if (opts && 'q' in opts) {
-    if (opts.q) body.q = opts.q;
-    else delete body.q;
-  }
-  return body;
-}
-
 export async function mercuryPublicationSearch(query: Record<string, unknown>): Promise<Event[]> {
   if (!searchHasQuery(query)) return [];
   return catalogEvents('/api/publications/search', {
     method: 'POST',
     headers: JSON_HEADERS,
-    body: JSON.stringify(mercurySearchBody(query))
+    body: JSON.stringify(mercuryPublicationSearchBody(query))
   });
 }
 
@@ -501,7 +561,7 @@ export async function booksPublicationSearch(query: Record<string, unknown>): Pr
     const res = await booksRequest('/api/publications/search', {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify(mercurySearchBody(query))
+      body: JSON.stringify(mercuryPublicationSearchBody(query))
     });
     if (!res?.ok) return [];
     const events = parseEvents(await res.json(), BOOKS_API_HTTP);
@@ -513,16 +573,17 @@ export async function booksPublicationSearch(query: Record<string, unknown>): Pr
 }
 
 /**
- * Mercury `/api/wiki/search` requires `q` (min 2). Title/d/T/s/i refine that
- * query — they do not replace it (see wiki-hub + advanced-search).
+ * Mercury `/api/wiki/search` requires `q` (min 2), unless `identifier` is set.
+ * Title/`d`/`T`/`s`/`i` are not request fields; wiki `q` already searches those tags.
  */
 export async function mercuryWikiSearch(query: Record<string, unknown>): Promise<Event[]> {
   const q = typeof query.q === 'string' ? query.q.trim() : '';
-  if (q.length < 2) return [];
+  const identifier = firstQueryField(query, ['identifier', 'i', 's']);
+  if (q.length < 2 && identifier.length < 2) return [];
   const res = await mercuryRequest('/api/wiki/search', {
     method: 'POST',
     headers: JSON_HEADERS,
-    body: JSON.stringify(mercurySearchBody(query, { q }))
+    body: JSON.stringify(mercuryWikiSearchBody(query, q.length >= 2 ? q : ''))
   });
   if (!res?.ok) return [];
   try {
@@ -534,7 +595,7 @@ export async function mercuryWikiSearch(query: Record<string, unknown>): Promise
 
 /**
  * Mercury `/api/publications/sections/search` requires `q` (min 4).
- * Other fields refine; they do not replace a short/missing `q`.
+ * Extra metadata fields are ignored by the live API.
  */
 export async function mercurySectionSearch(query: Record<string, unknown>): Promise<Event[]> {
   const q = typeof query.q === 'string' ? query.q.trim() : '';
@@ -542,7 +603,7 @@ export async function mercurySectionSearch(query: Record<string, unknown>): Prom
   return catalogEvents('/api/publications/sections/search', {
     method: 'POST',
     headers: JSON_HEADERS,
-    body: JSON.stringify(mercurySearchBody(query, { q }))
+    body: JSON.stringify(mercurySectionSearchBody(query, q))
   });
 }
 
@@ -554,8 +615,7 @@ export async function mercurySuggest(q: string): Promise<string[]> {
   });
   if (!res?.ok) return [];
   try {
-    const data = (await res.json()) as { suggestions?: string[] };
-    return data.suggestions ?? [];
+    return suggestHints(await res.json());
   } catch {
     return [];
   }

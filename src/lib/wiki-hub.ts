@@ -383,21 +383,18 @@ async function searchWikiHubUncached(query: string, limit: number): Promise<Even
   const aliasesP = resolveWikiAliasArticles(query, limit);
   const localP = localWikiCorpus();
 
-  // Mercury `/api/wiki/search` requires `q` (min 2). Title/d refine exact fields;
-  // bare `q` finds substring title hits Mercury indexes — wikiHubMatchesQuery then
-  // drops body-only rows.
+  // Mercury `/api/wiki/search` takes `q` (min 2). The live `q` already searches
+  // body and metadata tags; wikiHubMatchesQuery then drops body-only rows.
   let wikiBatches: Event[][] = [];
   let aliasHit: Awaited<ReturnType<typeof resolveWikiAliasArticles>>;
   if (query.length >= 2) {
-    const [byTitle, byD, byQ, relays, aliases, local] = await Promise.all([
-      mercuryWikiSearch({ q: query, title: query, limit }).catch(() => [] as Event[]),
-      mercuryWikiSearch({ q: query, d: slug || query, limit }).catch(() => [] as Event[]),
+    const [byQ, relays, aliases, local] = await Promise.all([
       mercuryWikiSearch({ q: query, limit }).catch(() => [] as Event[]),
       relaysP,
       aliasesP,
       localP
     ]);
-    wikiBatches = [byTitle, byD, byQ, relays, local];
+    wikiBatches = [byQ, relays, local];
     aliasHit = aliases;
   } else {
     const [relays, aliases, local] = await Promise.all([relaysP, aliasesP, localP]);

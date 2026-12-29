@@ -18,31 +18,29 @@ import { kindDescription } from './kind-label';
 export type MercurySearchTarget = 'publications' | 'sections' | 'wiki';
 
 /**
- * Body fields accepted by Mercury search endpoints (v0.2.43).
- * Legacy `identifier` / `language` / `subject` may appear in old `adv=` URLs;
- * {@link normalizeMercury} maps or drops them.
+ * Body fields accepted by the live Mercury search endpoints.
+ * Legacy `T` / `N` / `s` / `i` may appear in old `adv=` URLs;
+ * {@link normalizeMercury} maps them onto `title` / `author` / `identifier`.
  */
 export type MercurySearchFields = {
   target?: MercurySearchTarget;
   q?: string;
   title?: string;
-  /** Publications only (`author` → N+author). */
+  /** Publications only. */
   author?: string;
   d?: string;
-  /** Title-type / taxonomy tag (`#T`). */
-  T?: string;
-  /** Author-name tag (`#N`) — publications; prefer `author` in the UI. */
-  N?: string;
-  /** Source / URL tag (`#s`) — publications + wiki. */
-  s?: string;
-  /** External id tag (`#i`) — publications + wiki. */
-  i?: string;
-  /** @deprecated Prefer `i`. Kept for old share links. */
+  /** URL → `s`, term → expanded `i`. Wiki identifier replaces `q` when set. */
   identifier?: string;
-  /** @deprecated Not on current Mercury search APIs. */
   language?: string;
-  /** @deprecated Not on current Mercury search APIs. */
   subject?: string;
+  /** @deprecated Mapped to `title`. */
+  T?: string;
+  /** @deprecated Mapped to `author`. */
+  N?: string;
+  /** @deprecated Mapped to `identifier`. */
+  s?: string;
+  /** @deprecated Mapped to `identifier`. */
+  i?: string;
 };
 
 export type AdvancedSearchRequest = {
@@ -57,26 +55,25 @@ const MERCURY_TARGETS = new Set<MercurySearchTarget>(['publications', 'sections'
 /**
  * String fields allowed on Mercury search POST bodies.
  * Closed list — never includes routing `target` (that selects the endpoint) or
- * deprecated share-link keys (`identifier` / `language` / `subject`).
+ * deprecated share-link keys (`T` / `N` / `s` / `i`).
  */
 export const MERCURY_BODY_FIELD_KEYS = [
   'q',
   'title',
   'author',
   'd',
-  'T',
-  'N',
-  's',
-  'i'
+  'identifier',
+  'language',
+  'subject'
 ] as const;
 export type MercurySearchFieldKey = (typeof MERCURY_BODY_FIELD_KEYS)[number];
 
 /** Fields each Mercury search endpoint documents / accepts. */
 export const MERCURY_TARGET_FIELDS: Record<MercurySearchTarget, readonly MercurySearchFieldKey[]> =
   {
-    publications: ['q', 'title', 'author', 'd', 'T', 'N', 's', 'i'],
-    sections: ['q', 'title', 'd', 'T'],
-    wiki: ['q', 'title', 'd', 'T', 's', 'i']
+    publications: ['q', 'title', 'author', 'd', 'identifier', 'language', 'subject'],
+    sections: ['q'],
+    wiki: ['q', 'identifier']
   };
 
 /** Typed POST body for one Mercury search endpoint (`target` is never a key). */
@@ -219,6 +216,10 @@ export function filterHasQueryKeys(filter: Filter | undefined): boolean {
   return false;
 }
 
+function mercuryIdentifier(mercury: MercurySearchFields): string {
+  return mercury.identifier?.trim() || mercury.i?.trim() || mercury.s?.trim() || '';
+}
+
 export function mercuryHasQuery(mercury: MercurySearchFields | undefined): boolean {
   if (!mercury) return false;
   const target = normalizeMercuryTarget(mercury.target);
@@ -227,8 +228,9 @@ export function mercuryHasQuery(mercury: MercurySearchFields | undefined): boole
     const v = mercury[key];
     if (typeof v === 'string' && v.trim()) return true;
   }
-  // Legacy share links.
-  if (mercury.identifier?.trim() && allowed.has('i')) return true;
+  if (allowed.has('title') && mercury.T?.trim()) return true;
+  if (allowed.has('author') && mercury.N?.trim()) return true;
+  if (allowed.has('identifier') && mercuryIdentifier(mercury)) return true;
   return false;
 }
 
@@ -251,14 +253,16 @@ export function buildMercurySearchBody(
     const v = mercury[key]?.trim();
     if (v) body[key] = v;
   }
-  // Map legacy identifier → i when the target supports i.
-  if (!body.i && mercury.identifier?.trim() && allowed.has('i')) {
-    body.i = mercury.identifier.trim();
+  if (!body.title && mercury.T?.trim() && allowed.has('title')) body.title = mercury.T.trim();
+  if (!body.author && mercury.N?.trim() && allowed.has('author')) body.author = mercury.N.trim();
+  if (!body.identifier && mercuryIdentifier(mercury) && allowed.has('identifier')) {
+    body.identifier = mercuryIdentifier(mercury);
   }
   const minQ = mercuryMinQLength(target);
   const q = body.q ?? '';
+  const identifier = body.identifier ?? '';
   if (minQ > 0) {
-    if (q.length < minQ) return null;
+    if (q.length < minQ && !(target === 'wiki' && identifier.length >= minQ)) return null;
   } else if (Object.keys(body).length <= 1) {
     // publications: need at least one search field besides limit
     return null;
@@ -367,10 +371,10 @@ function normalizeMercury(raw: MercurySearchFields | undefined): MercurySearchFi
     const v = raw[key]?.trim();
     if (v) out[key] = v;
   }
-  // Legacy identifier → i
-  const ident = raw.identifier?.trim() || raw.i?.trim();
-  if (ident && allowed.has('i') && !out.i) out.i = ident;
-  // Drop deprecated fields that are not on the live API.
+  if (!out.title && raw.T?.trim() && allowed.has('title')) out.title = raw.T.trim();
+  if (!out.author && raw.N?.trim() && allowed.has('author')) out.author = raw.N.trim();
+  const ident = mercuryIdentifier(raw);
+  if (ident && allowed.has('identifier') && !out.identifier) out.identifier = ident;
   const keys = Object.keys(out).filter((k) => k !== 'target');
   if (!keys.length) return undefined;
   return out;
@@ -437,8 +441,8 @@ export function advancedSearchCacheKey(req: AdvancedSearchRequest): string {
     mercury: normalizeMercury(req.mercury)
   };
   if (normalized.filter) normalized.filter.limit = clampAdvancedLimit(normalized.filter.limit);
-  // v4: empty snapshots are never treated as fresh (see searchSnapshotFresh).
-  return `adv4:${JSON.stringify(normalized)}`;
+  // v5: Mercury POST bodies use title/author/identifier instead of T/N/s/i.
+  return `adv5:${JSON.stringify(normalized)}`;
 }
 
 export function datetimeLocalToUnix(value: string): number | null {

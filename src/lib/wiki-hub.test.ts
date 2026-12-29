@@ -288,25 +288,17 @@ describe('wiki-hub helpers', () => {
       ],
       created_at: 4
     });
-    vi.mocked(mercury.mercuryWikiSearch).mockImplementation(async (query) => {
-      if (query.d) return [dHit, bodyHit];
-      if (query.title) return [bodyHit];
-      // Bare `q` may return body hits and title-substring hits.
-      return [bodyHit, titleSubstring];
-    });
+    vi.mocked(mercury.mercuryWikiSearch).mockImplementation(async () => [dHit, bodyHit, titleSubstring]);
     const { searchWikiHub, wikiHubMatchesQuery } = await import('./wiki-hub');
     expect(wikiHubMatchesQuery(titleSubstring, 'reaction')).toBe(true);
     const hits = await searchWikiHub('amethyst');
     expect(hits.map((e) => e.id)).toEqual([dHit.id]);
-    expect(vi.mocked(mercury.mercuryWikiSearch).mock.calls.some((c) => c[0].title && !c[0].d)).toBe(
+    expect(vi.mocked(mercury.mercuryWikiSearch).mock.calls.some((c) => c[0].q === 'amethyst')).toBe(
       true
     );
-    expect(vi.mocked(mercury.mercuryWikiSearch).mock.calls.some((c) => c[0].d && !c[0].title)).toBe(
+    expect(vi.mocked(mercury.mercuryWikiSearch).mock.calls.every((c) => !c[0].title && !c[0].d)).toBe(
       true
     );
-    expect(
-      vi.mocked(mercury.mercuryWikiSearch).mock.calls.some((c) => !c[0].title && !c[0].d && c[0].q)
-    ).toBe(true);
 
     const reactionHits = await searchWikiHub('reaction');
     expect(reactionHits.map((e) => e.id)).toEqual([titleSubstring.id]);
@@ -337,7 +329,7 @@ describe('wiki-hub helpers', () => {
       tags: [['d', 'btc'], ['a', `30818:${pk}:bitcoin`]]
     });
     vi.mocked(mercury.mercuryWikiSearch).mockImplementation(async (query) => {
-      if (query.title) return [titleOnly];
+      if (query.q === 'btc') return [titleOnly];
       return [];
     });
     vi.mocked(mercury.mercuryFilter).mockImplementation(async (filter) => {

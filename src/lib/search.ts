@@ -444,10 +444,7 @@ async function fanOutSearch(
     mercuryPublicationSearch({ author: q, limit: 100 }),
     mercuryPublicationSearch({ language: q, limit: 100 }),
     mercuryPublicationSearch({ subject: q, limit: 100 }),
-    ...hints.flatMap((id) => [
-      mercuryPublicationSearch({ identifier: id, limit: 100 }),
-      mercuryPublicationSearch({ s: id, limit: 100 })
-    ]),
+    ...hints.map((id) => mercuryPublicationSearch({ identifier: id, limit: 100 })),
     mercurySectionSearch({ q, limit: 100 }),
     mercuryWikiSearch({ q, limit: 100 }),
     resolveWikiAliasArticles(q, 100).then((r) => r.targets),
@@ -562,7 +559,7 @@ export async function runTitleSearch(title: string, onUpdate: (r: SearchResult) 
     const batches = await Promise.all([
       mercuryPublicationSearch({ title, limit: 100 }),
       title.trim().length >= 2
-        ? mercuryWikiSearch({ q: title, title, limit: 100 })
+        ? mercuryWikiSearch({ q: title, limit: 100 })
         : Promise.resolve([] as Event[]),
       resolveWikiAliasArticles(title, 100).then((r) => r.targets),
       relayPool.query(
@@ -588,13 +585,8 @@ export async function runIdentifierSearch(identifier: string, onUpdate: (r: Sear
     const batches = await Promise.all([
       ...ids.flatMap((id) => [
         mercuryPublicationSearch({ identifier: id, limit: 100 }),
-        mercuryPublicationSearch({ i: id, limit: 100 }),
-        mercuryPublicationSearch({ s: id, limit: 100 }),
         id.trim().length >= 2
-          ? mercuryWikiSearch({ q: id, i: id, limit: 100 })
-          : Promise.resolve([] as Event[]),
-        id.trim().length >= 2
-          ? mercuryWikiSearch({ q: id, s: id, limit: 100 })
+          ? mercuryWikiSearch({ identifier: id, limit: 100 })
           : Promise.resolve([] as Event[])
       ]),
       resolveWikiAliasArticles(identifier, 100).then((r) => r.targets),
@@ -796,7 +788,7 @@ export async function runDTagSearch(d: string, onUpdate: (r: SearchResult) => vo
       const batches = await Promise.all([
         mercuryPublicationSearch({ d: slug, limit: 100 }),
         slug.length >= 2
-          ? mercuryWikiSearch({ q: slug, d: slug, limit: 100 })
+          ? mercuryWikiSearch({ q: slug, limit: 100 })
           : Promise.resolve([] as Event[]),
         resolveWikiAliasArticles(slug || d, 100).then((r) => r.targets),
         relayPool.query(documentStack(), [filter], 8000, 4, undefined, {
@@ -1274,6 +1266,7 @@ async function liveAdvancedSearch(req: AdvancedSearchRequest): Promise<Event[]> 
           req.mercury.q,
           req.mercury.title,
           req.mercury.d,
+          req.mercury.identifier,
           req.mercury.T,
           req.mercury.s,
           req.mercury.i
