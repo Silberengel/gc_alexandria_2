@@ -16,6 +16,7 @@
   const path = $derived(($location ?? '').split('?')[0] || '');
   const onHome = $derived(path === '/' || path === '');
   const onPublications = $derived(path === '/publications' || path === '/publications/search');
+  const onAudiobooks = $derived(path === '/audiobooks' || path === '/audiobooks/search');
   const onArticles = $derived(path === '/articles' || path === '/articles/search');
   const onWikiHub = $derived(path === '/wiki' || path === '/wiki/search');
   const onFeed = $derived(path.startsWith('/feed'));
@@ -138,6 +139,7 @@
       <a href="#/publications" use:link aria-current={onPublications ? 'page' : undefined}
         >Publications</a
       >
+      <a href="#/audiobooks" use:link aria-current={onAudiobooks ? 'page' : undefined}>Audiobooks</a>
       <a href="#/articles" use:link aria-current={onArticles ? 'page' : undefined}>Articles</a>
       <a href="#/wiki" use:link aria-current={onWikiHub ? 'page' : undefined}>Wiki</a>
       {#if signedIn}

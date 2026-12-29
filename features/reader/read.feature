@@ -18,6 +18,7 @@ Feature: In-browser reader
     And kind 9802 highlights are applied inline in section bodies once I read
     And I do not see section bodies
     And I see a "Read the publication" button when this edition is not tracked
+    And a type=audiobook edition shows "View the audioguide" instead of "Read the publication"
     And when this edition is tracked I see "Continue reading" instead
     And Continue reading opens the reader at the tracked section (or pos), like Reading now on the home page
     And Continue reading clears comment, rating, and quote query params so the reader is not blocked by an earlier deep link

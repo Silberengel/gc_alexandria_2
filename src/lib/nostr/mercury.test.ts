@@ -306,6 +306,39 @@ describe('Books API fallback', () => {
       q: 'Domestic medicine'
     });
   });
+
+  it('lets booksFilter read the Books API even when Mercury already has hits', async () => {
+    const { finalizeEvent, generateSecretKey } = await import('nostr-tools');
+    const event = finalizeEvent(
+      {
+        kind: 30040,
+        created_at: 1,
+        tags: [
+          ['d', 'librivox-1095'],
+          ['title', 'Meditations'],
+          ['type', 'audiobook'],
+          ['t', 'audiobook']
+        ],
+        content: ''
+      },
+      generateSecretKey()
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        if (String(url).includes('decentnewsroom.com')) {
+          return new Response(JSON.stringify([event]), { status: 200 });
+        }
+        return new Response(JSON.stringify({ data: [] }), { status: 200 });
+      })
+    );
+    const { booksFilter, resetMercuryClientState } = await import('./mercury');
+    resetMercuryClientState();
+    const hits = await booksFilter({ kinds: [30040], '#t': ['audiobook'], limit: 10 });
+    expect(hits.map((e) => e.id)).toEqual([event.id]);
+    const urls = (fetch as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[0]));
+    expect(urls).toEqual(['https://decentnewsroom.com/books/api/events/filter']);
+  });
 });
 
 describe('parsePublicationStreamNdjson', () => {

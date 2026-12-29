@@ -7,16 +7,19 @@
     catalogHubSearchPath,
     catalogHubSearchPlaceholder,
     catalogHubTitle,
+    searchAudiobookHub,
     searchCatalogHub,
+    type CatalogHubGateway,
     type CatalogHubKind
   } from '$lib/catalog-hub';
   import { suggestTitles, isNsec } from '$lib/search';
 
   interface Props {
     kind: CatalogHubKind;
+    gateway?: CatalogHubGateway;
   }
 
-  let { kind }: Props = $props();
+  let { kind, gateway = 'catalog' }: Props = $props();
 
   let draft = $state('');
   let suggestions = $state<string[]>([]);
@@ -26,12 +29,12 @@
   let message = $state('');
   let lastKey = '';
 
-  const title = $derived(catalogHubTitle(kind));
-  const placeholder = $derived(catalogHubSearchPlaceholder(kind));
+  const title = $derived(catalogHubTitle(kind, gateway));
+  const placeholder = $derived(catalogHubSearchPlaceholder(kind, gateway));
   const q = $derived((new URLSearchParams($querystring ?? '').get('q') ?? '').trim());
 
   $effect(() => {
-    const key = `${kind}:${q}`;
+    const key = `${kind}:${gateway}:${q}`;
     if (key === lastKey) return;
     lastKey = key;
     draft = q;
@@ -45,7 +48,7 @@
     let cancelled = false;
     loading = true;
     message = '';
-    void searchCatalogHub(kind, q).then((hits) => {
+    void (gateway === 'audiobooks' ? searchAudiobookHub(q) : searchCatalogHub(kind, q)).then((hits) => {
       if (cancelled) return;
       results = hits;
       loading = false;
@@ -72,7 +75,7 @@
     const trimmed = query.trim();
     if (!trimmed || isNsec(trimmed)) return;
     suggestions = [];
-    void push(`${catalogHubSearchPath(kind)}?q=${encodeURIComponent(trimmed)}`);
+    void push(`${catalogHubSearchPath(kind, gateway)}?q=${encodeURIComponent(trimmed)}`);
   }
 
   function onSubmit(e: SubmitEvent): void {

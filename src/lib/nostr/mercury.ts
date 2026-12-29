@@ -410,27 +410,53 @@ export function isMercuryUnavailable(): boolean {
   return mercurySkipped();
 }
 
+function filterRequestBody(scoped: Filter): Record<string, unknown> {
+  const body: Record<string, unknown> = { limit: Math.min(100, scoped.limit ?? 100) };
+  if (scoped.ids?.length) body.ids = scoped.ids.map((id) => id.toLowerCase());
+  if (scoped.authors?.length) body.authors = scoped.authors.map((a) => a.toLowerCase());
+  if (scoped.kinds?.length) body.kinds = scoped.kinds;
+  if (scoped.since != null) body.since = scoped.since;
+  if (scoped.until != null) body.until = scoped.until;
+  for (const key of Object.keys(scoped)) {
+    if (key.length === 2 && key.startsWith('#')) {
+      const v = (scoped as Record<string, unknown>)[key];
+      if (Array.isArray(v) && v.length) body[key] = v;
+    }
+  }
+  return body;
+}
+
 export async function mercuryFilter(filter: Filter): Promise<Event[]> {
   const scoped = documentOnlyFilter(filter);
   if (!scoped) return [];
   try {
-    const body: Record<string, unknown> = { limit: Math.min(100, scoped.limit ?? 100) };
-    if (scoped.ids?.length) body.ids = scoped.ids.map((id) => id.toLowerCase());
-    if (scoped.authors?.length) body.authors = scoped.authors.map((a) => a.toLowerCase());
-    if (scoped.kinds?.length) body.kinds = scoped.kinds;
-    if (scoped.since != null) body.since = scoped.since;
-    if (scoped.until != null) body.until = scoped.until;
-    for (const key of Object.keys(scoped)) {
-      if (key.length === 2 && key.startsWith('#')) {
-        const v = (scoped as Record<string, unknown>)[key];
-        if (Array.isArray(v) && v.length) body[key] = v;
-      }
-    }
     const events = await catalogEvents('/api/events/filter', {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify(body)
+      body: JSON.stringify(filterRequestBody(scoped))
     });
+    void cachePutMany(events).catch(() => {});
+    return events;
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Books API filter. Used when Mercury hits would hide Books-only publications
+ * (for example `#t=audiobook` Open Library stubs).
+ */
+export async function booksFilter(filter: Filter): Promise<Event[]> {
+  const scoped = documentOnlyFilter(filter);
+  if (!scoped) return [];
+  try {
+    const res = await booksRequest('/api/events/filter', {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(filterRequestBody(scoped))
+    });
+    if (!res?.ok) return [];
+    const events = parseEvents(await res.json(), BOOKS_API_HTTP);
     void cachePutMany(events).catch(() => {});
     return events;
   } catch {
@@ -467,6 +493,23 @@ export async function mercuryPublicationSearch(query: Record<string, unknown>): 
     headers: JSON_HEADERS,
     body: JSON.stringify(mercurySearchBody(query))
   });
+}
+
+/** Books API publication search, even when Mercury already returned other hits. */
+export async function booksPublicationSearch(query: Record<string, unknown>): Promise<Event[]> {
+  try {
+    const res = await booksRequest('/api/publications/search', {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify(mercurySearchBody(query))
+    });
+    if (!res?.ok) return [];
+    const events = parseEvents(await res.json(), BOOKS_API_HTTP);
+    void cachePutMany(events).catch(() => {});
+    return events;
+  } catch {
+    return [];
+  }
 }
 
 /**

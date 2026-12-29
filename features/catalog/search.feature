@@ -15,6 +15,7 @@ Feature: Search
     And #title and #author are never sent as NIP-01 tags
     And searches run in parallel against cache, Mercury HTTP, the matching relay stacks on the shared pool, and Brainstorm NIP-50 full-text
     And when Mercury filter, publication search, or section search fails or returns no events, those publication reads fall back to the Decent Newsroom Books API
+    And /audiobooks lists kind 30040 indexes with type=audiobook and queries the Books API even when Mercury already returned other #t hits
     And Brainstorm search uses wss://search.brainstorm.world only, with observer, sort:rank, and trust-filter extensions that are never sent to other relays
     And a repeat of the same query paints the last snapshot immediately, then refreshes from API and relays
     And cards render as each source returns; the page does not wait for every EOSE or for full-text

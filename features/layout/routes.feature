@@ -35,6 +35,14 @@ Feature: Routes
   Scenario: Publications hub links the publication spec
     When I open /publications
     Then I see a text link labeled "Curated Publications specification: NKBIP-01"
+    And I see a text link to /audiobooks
+
+  Scenario: Audiobooks hub lists type=audiobook publications
+    When I open /audiobooks
+    Then I see publication indexes with type=audiobook
+    And publications without type=audiobook are omitted, including catalog stubs that only mention audiobooks in t-tags
+    And the listing starts on All so Books API editions outside the trusted npub set stay visible
+    And search stays on /audiobooks/search and keeps the same type filter
 
   Scenario: Path deep-links open the hash SPA
     When another site links to https://host/publication/naddr/{naddr} or /publication/{naddr} without a #/

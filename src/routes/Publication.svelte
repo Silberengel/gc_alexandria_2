@@ -147,6 +147,7 @@
   import { findQueueEntry } from '$lib/reading-queue';
   import { viewerReadingEntries } from '$lib/viewer-reading-queue';
   import { editionMetadata } from '$lib/publication-metadata';
+  import { isAudiobookPublication } from '$lib/audiobook';
   import { isLibraryCopyPubkey } from '$lib/hex';
   import {
     eventHeroImageUrls,
@@ -470,6 +471,9 @@
     if (hasMyReview) return 'edit';
     return 'write';
   });
+  const readPublicationLabel = $derived(
+    event && isAudiobookPublication(event) ? 'View the audioguide' : 'Read the publication'
+  );
   let ratingPanel = $state<{ openReviewEntry: () => void } | null>(null);
 
   function openCardReview(): void {
@@ -4121,7 +4125,7 @@
                 >
               {:else}
                 <button class="btn btn-primary" type="button" onclick={() => void startReading()}
-                  >Read the publication</button
+                  >{readPublicationLabel}</button
                 >
               {/if}
             {:else if cardPrimary === 'edit'}
@@ -4140,7 +4144,7 @@
               >
             {:else}
               <button class="btn btn-primary" type="button" onclick={() => void startReading()}
-                >Read the publication</button
+                >{readPublicationLabel}</button
               >
             {/if}
           {/if}

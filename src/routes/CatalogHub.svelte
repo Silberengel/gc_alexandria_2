@@ -14,8 +14,10 @@
     catalogHubSingular,
     catalogHubTagline,
     catalogHubTitle,
+    loadAudiobookRecent,
     loadCatalogRecent,
     pickRandomCatalogPage,
+    type CatalogHubGateway,
     type CatalogHubKind
   } from '$lib/catalog-hub';
   import { KIND } from '$lib/constants';
@@ -35,9 +37,10 @@
 
   interface Props {
     kind: CatalogHubKind;
+    gateway?: CatalogHubGateway;
   }
 
-  let { kind }: Props = $props();
+  let { kind, gateway = 'catalog' }: Props = $props();
 
   let q = $state('');
   let suggestions = $state<string[]>([]);
@@ -53,18 +56,23 @@
   const signedIn = $derived(Boolean($session.pubkey));
   const showMineScope = $derived(signedIn);
   const showFollowsScope = $derived(signedIn && follows.size > 0);
-  const title = $derived(catalogHubTitle(kind));
-  const tagline = $derived(catalogHubTagline(kind));
-  const placeholder = $derived(catalogHubSearchPlaceholder(kind));
-  const singular = $derived(catalogHubSingular(kind));
+  const title = $derived(catalogHubTitle(kind, gateway));
+  const tagline = $derived(catalogHubTagline(kind, gateway));
+  const placeholder = $derived(catalogHubSearchPlaceholder(kind, gateway));
+  const singular = $derived(catalogHubSingular(kind, gateway));
   const createHref = $derived(catalogHubComposeHref(kind));
-  const createLabel = $derived(catalogHubCreateLabel(kind));
+  const createLabel = $derived(catalogHubCreateLabel(kind, gateway));
+  const defaultScope = $derived<AuthorResultScope>(gateway === 'audiobooks' ? 'all' : DEFAULT_AUTHOR_RESULT_SCOPE);
   /** NKBIP-01 curated publications spec (kind 30817). */
   const PUBLICATION_SPEC_HREF =
     '#/spec/naddr1qvzqqqrcvypzplfq3m5v3u5r0q9f255fdeyz8nyac6lagssx8zy4wugxjs8ajf7pqywhwumn8ghj7mt9wf3h2une94ex2mrp0yhxjmthv9kxgtn9w5q3qamnwvaz7tmwdaehgu3wd3skueqprdmhxue69uhhg6r9vd5hgctyv4kzumn0wd68yvfwvdhk6qqgde4ky6ts95crzte0525';
 
   const params = $derived(new URLSearchParams($querystring ?? ''));
-  const fromFromQuery = $derived(parseAuthorResultScope(params.get('from')));
+  const fromFromQuery = $derived.by(() => {
+    const raw = params.get('from');
+    if (gateway === 'audiobooks' && !(raw ?? '').trim()) return 'all';
+    return parseAuthorResultScope(raw);
+  });
 
   $effect(() => {
     follows = followPubkeysFromMetadata(session.getMetadata());
@@ -76,19 +84,20 @@
 
   $effect(() => {
     if (authorScope === 'mine' && !showMineScope) {
-      setListing({ from: DEFAULT_AUTHOR_RESULT_SCOPE });
+      setListing({ from: defaultScope });
     } else if (authorScope === 'follows' && !showFollowsScope) {
-      setListing({ from: DEFAULT_AUTHOR_RESULT_SCOPE });
+      setListing({ from: defaultScope });
     }
   });
 
   $effect(() => {
     const nextFrom = fromFromQuery;
     const nextKind = kind;
+    const nextGateway = gateway;
     authorScope = nextFrom;
     const seq = ++recentSeq;
     recentLoading = true;
-    void loadCatalogRecent(nextKind, 50).then(
+    void (nextGateway === 'audiobooks' ? loadAudiobookRecent(50) : loadCatalogRecent(nextKind, 50)).then(
       (hits) => {
         if (seq !== recentSeq) return;
         recentPool = hits;
@@ -137,7 +146,7 @@
   function setListing(next: { from?: AuthorResultScope }): void {
     const from = next.from ?? fromFromQuery;
     if (from === fromFromQuery) return;
-    const href = catalogHubListingHref(kind, { from });
+    const href = catalogHubListingHref(kind, { from, gateway });
     void replace(href.startsWith('#') ? href.slice(1) : href);
   }
 
@@ -161,7 +170,7 @@
     const trimmed = query.trim();
     if (!trimmed || isNsec(trimmed)) return;
     suggestions = [];
-    void push(`${catalogHubSearchPath(kind)}?q=${encodeURIComponent(trimmed)}`);
+    void push(`${catalogHubSearchPath(kind, gateway)}?q=${encodeURIComponent(trimmed)}`);
   }
 
   function onSubmit(e: SubmitEvent): void {
@@ -173,7 +182,7 @@
     if (randomBusy) return;
     randomBusy = true;
     try {
-      const hit = await pickRandomCatalogPage(kind);
+      const hit = await pickRandomCatalogPage(kind, gateway);
       if (!hit) return;
       warmNavEvent(hit);
       const href = catalogHubResultHref(hit);
@@ -188,9 +197,15 @@
   <div class="wiki-hub-hero">
     <h1 class="wiki-hub-title">{title}</h1>
     <p class="wiki-hub-tagline muted">{tagline}</p>
-    {#if kind === KIND.PUBLICATION}
+    {#if kind === KIND.PUBLICATION && gateway !== 'audiobooks'}
       <p class="muted wiki-hub-create-hint">
         <a href={PUBLICATION_SPEC_HREF} use:link>Curated Publications specification: NKBIP-01</a>
+        ·
+        <a href="#/audiobooks" use:link>Audiobooks</a>
+      </p>
+    {:else if gateway === 'audiobooks'}
+      <p class="muted wiki-hub-create-hint">
+        <a href="#/publications" use:link>All publications</a>
       </p>
     {/if}
     <form class="wiki-hub-search search-form" onsubmit={onSubmit}>

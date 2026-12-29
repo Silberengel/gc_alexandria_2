@@ -52,6 +52,10 @@
     '/publications/search': wrap({
       asyncComponent: () => import('./routes/PublicationsSearch.svelte')
     }),
+    '/audiobooks': wrap({ asyncComponent: () => import('./routes/AudiobooksHub.svelte') }),
+    '/audiobooks/search': wrap({
+      asyncComponent: () => import('./routes/AudiobooksSearch.svelte')
+    }),
     '/articles': wrap({ asyncComponent: () => import('./routes/ArticlesHub.svelte') }),
     '/articles/search': wrap({ asyncComponent: () => import('./routes/ArticlesSearch.svelte') }),
     /** Wiki hub (NostrWiki-style) — must stay above `/wiki/:naddr`. */

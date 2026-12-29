@@ -4,7 +4,9 @@ import type { Event } from 'nostr-tools';
 
 vi.mock('./nostr/mercury', () => ({
   mercuryFilter: vi.fn(async () => []),
-  mercuryPublicationSearch: vi.fn(async () => [])
+  mercuryPublicationSearch: vi.fn(async () => []),
+  booksFilter: vi.fn(async () => []),
+  booksPublicationSearch: vi.fn(async () => [])
 }));
 
 vi.mock('./nostr/pool', () => ({
@@ -96,5 +98,49 @@ describe('searchCatalogHub', () => {
         (c) => !c[0].title && !c[0].d && c[0].q === 'reaction'
       )
     ).toBe(true);
+  });
+});
+
+describe('searchAudiobookHub', () => {
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const memory = await import('./nostr/event-memory');
+    memory.resetEventMemoryForTests();
+    const hub = await import('./catalog-hub');
+    hub.resetCatalogRecentCacheForTests();
+  });
+
+  it('keeps type=audiobook hits from the Books API and drops other publications', async () => {
+    const mercury = await import('./nostr/mercury');
+    const spoken = ev({
+      id: '4'.repeat(64),
+      kind: KIND.PUBLICATION,
+      tags: [
+        ['d', 'librivox-1095'],
+        ['title', 'Meditations'],
+        ['type', 'audiobook'],
+        ['t', 'audiobook'],
+        ['a', `30041:${'a'.repeat(64)}:ch1`]
+      ]
+    });
+    const printed = ev({
+      id: '5'.repeat(64),
+      kind: KIND.PUBLICATION,
+      tags: [
+        ['d', 'meditations-print'],
+        ['title', 'Meditations'],
+        ['type', 'book'],
+        ['a', `30041:${'a'.repeat(64)}:ch1`]
+      ]
+    });
+    vi.mocked(mercury.mercuryPublicationSearch).mockResolvedValue([printed]);
+    vi.mocked(mercury.booksPublicationSearch).mockImplementation(async (query) => {
+      if (query.q === 'Meditations' || query.subject === 'audiobook') return [spoken];
+      return [];
+    });
+    const { searchAudiobookHub } = await import('./catalog-hub');
+    const hits = await searchAudiobookHub('Meditations');
+    expect(hits.map((e) => e.id)).toEqual([spoken.id]);
+    expect(vi.mocked(mercury.booksPublicationSearch).mock.calls.length).toBeGreaterThan(0);
   });
 });
