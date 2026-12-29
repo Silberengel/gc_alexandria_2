@@ -4,7 +4,8 @@
   import { eventSources } from '$lib/nostr/event-sources';
   import {
     canDownloadEventSource,
-    downloadEventSourceFile
+    downloadDetailsEventFile,
+    showsDetailsDownloadButton
   } from '$lib/download-source';
   import {
     exportPublicationDownload,
@@ -183,8 +184,7 @@
             ? 'file'
             : null
   );
-  /** Body source (.md/.adoc) and/or assembled publication book download. */
-  const showDownloadMenu = $derived(canExport || canDownloadEventSource(event));
+  const showDownloadButton = $derived(showsDetailsDownloadButton(event.kind));
 
   async function onExport(format: PublicationDownloadFormat): Promise<void> {
     if (!canExport || busy || republishing) return;
@@ -205,10 +205,12 @@
     error = null;
     try {
       if (canDownloadEventSource(event)) {
-        downloadEventSourceFile(event);
+        downloadDetailsEventFile(event);
       } else if (canExport) {
         // Empty 30040 index — assemble the book as AsciiDoc.
         await exportPublicationDownload(event, 'adoc', getSeedEvents?.() ?? []);
+      } else {
+        downloadDetailsEventFile(event);
       }
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
@@ -348,7 +350,7 @@
     {/if}
     <!-- Toolbar is absolute over the Details summary — keep it in this head so a
          preceding republish block cannot pull the icons up away from Details. -->
-    <div class="details-panel-head">
+    <div class="details-panel-head" class:has-download={showDownloadButton}>
       <div class="details-toolbar">
         <TipButton {event} />
         <HeartButton {event} />
@@ -368,6 +370,26 @@
             />
           </svg>
         </button>
+        {#if showDownloadButton}
+          <button
+            class="btn btn-icon icon-action-btn details-download"
+            type="button"
+            aria-label="Download"
+            title="Download"
+            disabled={!!busy || republishing}
+            onclick={() => void onDownloadSource()}
+          >
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+              <path
+                d="M12 4.5v10.2M8.2 11.2 12 15l3.8-3.8M5.5 18.5h13"
+                stroke="currentColor"
+                stroke-width="1.75"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        {/if}
         <CopyPointerButton {event} class="details-more-menu">
           {#snippet after()}
             {#if showRepublish}
@@ -385,35 +407,33 @@
                 </button>
               </li>
             {/if}
-            {#if showDownloadMenu}
-              <li class="menu-sep" role="separator"></li>
-              <li class="menu-heading" role="presentation">Download</li>
-              <li role="none">
-                <button
-                  class="menu-item"
-                  type="button"
-                  role="menuitem"
-                  disabled={!!busy || republishing}
-                  onclick={() => void onDownloadSource()}
-                >
-                  {busy === 'source' ? 'Downloading…' : 'Download as a file'}
-                </button>
-              </li>
-              {#if canExport}
-                {#each formats as opt (opt.format)}
-                  <li role="none">
-                    <button
-                      class="menu-item"
-                      type="button"
-                      role="menuitem"
-                      disabled={!!busy || republishing}
-                      onclick={() => void onExport(opt.format)}
-                    >
-                      {busy === opt.format ? `Exporting ${opt.label}…` : opt.label}
-                    </button>
-                  </li>
-                {/each}
-              {/if}
+            <li class="menu-sep" role="separator"></li>
+            <li class="menu-heading" role="presentation">Download</li>
+            <li role="none">
+              <button
+                class="menu-item"
+                type="button"
+                role="menuitem"
+                disabled={!!busy || republishing}
+                onclick={() => void onDownloadSource()}
+              >
+                {busy === 'source' ? 'Downloading…' : 'Download as a file'}
+              </button>
+            </li>
+            {#if canExport}
+              {#each formats as opt (opt.format)}
+                <li role="none">
+                  <button
+                    class="menu-item"
+                    type="button"
+                    role="menuitem"
+                    disabled={!!busy || republishing}
+                    onclick={() => void onExport(opt.format)}
+                  >
+                    {busy === opt.format ? `Exporting ${opt.label}…` : opt.label}
+                  </button>
+                </li>
+              {/each}
             {/if}
           {/snippet}
         </CopyPointerButton>

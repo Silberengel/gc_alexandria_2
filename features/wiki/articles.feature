@@ -52,6 +52,8 @@ Feature: Wiki
     And the generated cover is a magazine plate (not wiki parchment or spec blueprint)
     And a kind 30023 with a t-tag recipe, recipes, zapcooking, chefstr, foodstr, or nostrcooking, or a client tag Zap Cooking, uses a recipe-book placeholder instead of that magazine plate
     And a Zap Cooking client recipe lists https://zap.cooking/recipe/{its naddr} as a header source
+    And the Details bar has a download icon to the left of the more menu
+    And the Details more menu includes Download as a file
 
   Scenario: Wiki page shows header, body, and interactions
     When I open a wiki article
@@ -62,6 +64,8 @@ Feature: Wiki
     And kind 9802 highlights for this article are marked inline in the body with a highlighter avatar
     And I do not see a separate Highlights list under the article
     And I do not see kind 34259 ratings
+    And the Details bar has a download icon to the left of the more menu
+    And the Details more menu includes Download as a file
     When I type into the page filter
     Then matching text in the article is highlighted and the page jumps to it
 

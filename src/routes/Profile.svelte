@@ -106,6 +106,7 @@
   import Cover from '$lib/components/Cover.svelte';
   import CopyPointerButton from '$lib/components/CopyPointerButton.svelte';
   import DetailsPanel from '$lib/components/DetailsPanel.svelte';
+  import { downloadDetailsEventFile } from '$lib/download-source';
   import { coverAuthor, coverTitle } from '$lib/cover-fallback';
   import { warmNavEvent } from '$lib/nav-warm';
   import ShelfTrack from '$lib/components/ShelfTrack.svelte';
@@ -1570,7 +1571,24 @@
               event={profile}
               class="details-more-menu"
               shareUrl={profileShareUrl}
-            />
+            >
+              {#snippet after()}
+                <li class="menu-sep" role="separator"></li>
+                <li class="menu-heading" role="presentation">Download</li>
+                <li role="none">
+                  <button
+                    class="menu-item"
+                    type="button"
+                    role="menuitem"
+                    onclick={() => {
+                      if (profile) downloadDetailsEventFile(profile);
+                    }}
+                  >
+                    Download as a file
+                  </button>
+                </li>
+              {/snippet}
+            </CopyPointerButton>
           </div>
         {/if}
         <details class="accordion details-panel profile-details">

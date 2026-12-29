@@ -48,6 +48,7 @@ Feature: Profile page
     And unexpired kind 30315 general and music statuses are shown under the display name with icons and an r-tag https link when present
     And those statuses are loaded from profile mirrors and the social stack
     And payment targets from kind 0 then kind 10133 are shown once per type plus authority
+    And the Details more menu includes Download as a file
     When that pubkey has no kind 0
     Then I still see the pubkey and omit missing fields
 

@@ -3,6 +3,8 @@ import type { Event } from 'nostr-tools';
 import { KIND } from './constants';
 import {
   canDownloadEventSource,
+  eventJsonFilename,
+  showsDetailsDownloadButton,
   sourceDownloadFilename,
   sourceFileExtension
 } from './download-source';
@@ -74,5 +76,41 @@ describe('canDownloadEventSource', () => {
     expect(canDownloadEventSource(ev({ kind: KIND.SECTION, content: '== A' }))).toBe(true);
     expect(canDownloadEventSource(ev({ kind: KIND.PUBLICATION, content: '' }))).toBe(false);
     expect(canDownloadEventSource(ev({ kind: KIND.PUBLICATION, content: 'intro' }))).toBe(true);
+    expect(canDownloadEventSource(ev({ kind: KIND.TEXT_NOTE, content: 'hello' }))).toBe(false);
+    expect(canDownloadEventSource(ev({ kind: KIND.METADATA, content: '{}' }))).toBe(false);
+  });
+});
+
+describe('eventJsonFilename', () => {
+  it('uses a .json name for social and profile events', () => {
+    expect(
+      eventJsonFilename(
+        ev({
+          kind: KIND.TEXT_NOTE,
+          content: 'hello',
+          tags: []
+        })
+      )
+    ).toMatch(/\.json$/);
+    expect(
+      eventJsonFilename(
+        ev({
+          kind: KIND.METADATA,
+          content: '{"name":"Ada"}',
+          tags: [['name', 'Ada']]
+        })
+      )
+    ).toBe('Ada.json');
+  });
+});
+
+describe('showsDetailsDownloadButton', () => {
+  it('is only for publication, wiki, spec, and article pages', () => {
+    expect(showsDetailsDownloadButton(KIND.PUBLICATION)).toBe(true);
+    expect(showsDetailsDownloadButton(KIND.WIKI)).toBe(true);
+    expect(showsDetailsDownloadButton(KIND.SPEC)).toBe(true);
+    expect(showsDetailsDownloadButton(KIND.LONG_FORM)).toBe(true);
+    expect(showsDetailsDownloadButton(KIND.TEXT_NOTE)).toBe(false);
+    expect(showsDetailsDownloadButton(KIND.METADATA)).toBe(false);
   });
 });

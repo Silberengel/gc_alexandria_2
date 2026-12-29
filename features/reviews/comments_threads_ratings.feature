@@ -46,6 +46,8 @@ Feature: Comments, threads, and ratings
     When I comment or reply on an edition, section, or wiki
     Then a kind 1111 NIP-22 event is targeted at that item
     And it does not appear on an unrelated work
+    When I open a kind 1 note, kind 1111 comment, or other social event as its own thread
+    Then the Details more menu includes Download as a file
     When I reply to a kind 1 note
     Then that reply is a kind 1 NIP-10 note with root and reply e-tags
     When I reply to a kind 1111 comment or a kind 9802 highlight

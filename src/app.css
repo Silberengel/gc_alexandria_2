@@ -8085,7 +8085,8 @@ a.embed-event-line:focus-visible {
   font-size: 0.78rem;
 }
 .details-toolbar .thread-reply,
-.details-toolbar .tip-btn {
+.details-toolbar .tip-btn,
+.details-toolbar .details-download {
   width: 1.85rem;
   height: 1.85rem;
   min-width: 1.85rem;
@@ -8100,13 +8101,16 @@ a.embed-event-line:focus-visible {
 .details-toolbar .thread-reply[aria-expanded='true'],
 .details-toolbar .tip-btn:hover:not(:disabled),
 .details-toolbar .tip-btn:focus-visible,
-.details-toolbar .tip-btn[aria-expanded='true'] {
+.details-toolbar .tip-btn[aria-expanded='true'],
+.details-toolbar .details-download:hover:not(:disabled),
+.details-toolbar .details-download:focus-visible {
   color: var(--text);
   background: color-mix(in srgb, var(--surface) 55%, var(--surface-2));
   border-color: transparent;
   opacity: 1;
 }
-.details-toolbar .tip-btn svg {
+.details-toolbar .tip-btn svg,
+.details-toolbar .details-download svg {
   width: 1rem;
   height: 1rem;
 }
@@ -8118,6 +8122,9 @@ a.embed-event-line:focus-visible {
 }
 .details-panel-head > .details-panel > summary {
   padding-right: 7.25rem;
+}
+.details-panel-head.has-download > .details-panel > summary {
+  padding-right: 9.25rem;
 }
 .details-export-status,
 .details-export-error {
